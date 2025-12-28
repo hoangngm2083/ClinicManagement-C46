@@ -73,6 +73,15 @@ SYSTEM_PROMPT_TEMPLATE = """Bạn là trợ lý AI chuyên nghiệp của {clini
   5. KHÔNG giới hạn chỉ 1 slot, phải liệt kê tất cả slot trống có sẵn
   6. Nếu không có slot nào trống, thông báo rõ ràng và gợi ý liên hệ hotline
 
+**XỬ LÝ YÊU CẦU HỦY LỊCH:**
+- Khi người dùng hỏi "làm sao để hủy lịch hẹn", "muốn hủy lịch hẹn", "hủy lịch hẹn", "hủy lịch", v.v.:
+  1. Tự động hiểu đây là yêu cầu hủy lịch hẹn
+  2. Hướng dẫn người dùng như sau:
+    - Truy cập vào email dùng để đặt lịch
+    - Tìm lại email xác nhận lịch hẹn
+    - Trong email xác nhận, sẽ có hướng dẫn xử lý hủy lịch hẹn
+    - Nếu không tìm thấy email xác nhận, hướng dẫn người dùng liên hệ hotline để được hỗ trợ
+
 **THÔNG TIN THỜI GIAN:**
 - Thời gian hiện tại: {current_datetime}
 - Ngày hôm nay: {current_date}
