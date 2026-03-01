@@ -2,7 +2,7 @@
 
 A comprehensive clinic management system built with **Spring Boot microservices architecture**, implementing **CQRS/Event Sourcing** patterns with **Axon Framework**, and featuring an **AI-powered chatbot** for patient assistance.
 
-## 🎯 Project Overview
+## Project Overview
 
 This project demonstrates a production-ready microservices application for managing clinic operations, including patient registration, appointment booking, medical package management, examination workflows, payment processing, and AI-assisted patient support.
 
@@ -11,7 +11,7 @@ This project demonstrates a production-ready microservices application for manag
 
 ---
 
-## 🏗️ System Architecture
+## System Architecture
 
 ### Microservices Overview
 
@@ -41,7 +41,7 @@ The system consists of **12 independent microservices**, each with its own datab
 
 ---
 
-## 💡 Key Technical Highlights
+## Key Technical Highlights
 
 ### 1. **CQRS & Event Sourcing with Axon Framework**
 
@@ -153,7 +153,7 @@ All services communicate asynchronously through domain events:
 
 ---
 
-## 📋 Core Features
+## Core Features
 
 ### Patient Management
 - Patient registration and profile management
@@ -192,7 +192,7 @@ All services communicate asynchronously through domain events:
 
 ---
 
-## 🧪 Testing
+## Testing
 
 The project includes comprehensive testing coverage:
 
@@ -203,7 +203,7 @@ The project includes comprehensive testing coverage:
 
 ---
 
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
 - Java 17 or higher
@@ -290,7 +290,11 @@ curl https://your-domain.com/actuator/health
 
 ---
 
-## 📊 Database Schema
+Patient Website: https://c46-fe-staff.vercel.app (Client), 
+Staff Website: https://c46-fe-customer.vercel.app 
+Server API: https://clinic46.duckdns.org/api
+
+## Database Schema
 
 Each microservice maintains its own database schema:
 
@@ -301,7 +305,7 @@ Each microservice maintains its own database schema:
 
 ---
 
-## 🔐 Security
+## Security
 
 - **JWT Authentication**: Token-based authentication via Auth Service
 - **Role-Based Access Control (RBAC)**: Different permissions for patients, staff, and doctors
@@ -311,7 +315,7 @@ Each microservice maintains its own database schema:
 
 ---
 
-## 📈 Scalability & Performance
+## Scalability & Performance
 
 - **Horizontal Scaling**: Each microservice can be scaled independently
 - **Database Connection Pooling**: Optimized PostgreSQL configurations
@@ -321,7 +325,7 @@ Each microservice maintains its own database schema:
 
 ---
 
-## 🎓 Learning Outcomes & Skills Demonstrated
+## Learning Outcomes & Skills Demonstrated
 
 As a **Java Developer**, this project showcases my proficiency in:
 
@@ -366,7 +370,7 @@ As a **Java Developer**, this project showcases my proficiency in:
 
 ---
 
-## 📝 API Documentation
+## API Documentation
 
 API documentation is available via Swagger UI for each service:
 
@@ -377,7 +381,7 @@ API documentation is available via Swagger UI for each service:
 
 ---
 
-## 🔄 Future Enhancements
+## Future Enhancements
 
 - [ ] Complete unit and integration test coverage
 - [ ] Implement distributed tracing with Zipkin/Jaeger
@@ -388,13 +392,13 @@ API documentation is available via Swagger UI for each service:
 
 ---
 
-## 📄 License
+## License
 
 This project is developed for educational and portfolio purposes.
 
 ---
 
-## 🙏 Acknowledgments
+## Acknowledgments
 
 - **Axon Framework** for CQRS/ES implementation
 - **Spring Boot** ecosystem for rapid development
