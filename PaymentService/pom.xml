@@ -99,6 +99,13 @@
             <version>2.8.13</version>
         </dependency>
 
+        <!-- Axon test fixtures for aggregate & saga unit tests -->
+        <dependency>
+            <groupId>org.axonframework</groupId>
+            <artifactId>axon-test</artifactId>
+            <version>4.11.2</version>
+            <scope>test</scope>
+        </dependency>
 
     </dependencies>
 

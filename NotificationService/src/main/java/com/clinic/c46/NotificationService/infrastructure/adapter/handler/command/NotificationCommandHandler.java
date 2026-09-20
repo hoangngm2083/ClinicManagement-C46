@@ -30,6 +30,19 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+/**
+ * Sends notification emails, driven by commands.
+ *
+ * <p>Error policy - never wrap the whole body in {@code catch (Exception)}: that swallows the
+ * {@link DataNotFoundRetryableException} that {@code @Retryable} needs to see, silently disabling
+ * every retry and making {@code @Recover} dead code.
+ * <ul>
+ *   <li><b>Data not ready</b> (read model lag, query bus hiccup) -> rethrow so Spring Retry runs.
+ *       This happens routinely: the booking saga sends the command right after
+ *       {@code AppointmentCreatedEvent}, often before the projection caught up.</li>
+ *   <li><b>Permanent</b> (broken template, SMTP refusal) -> log and stop; retrying will not help.</li>
+ * </ul>
+ */
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -49,7 +62,8 @@ public class NotificationCommandHandler {
                 .callbackUrl(command.callbackUrl())
                 .build();
         String html = emailTemplateFactory.renderTemplate(EmailTemplate.EMAIL_VERIFICATION, vars);
-        notificationSenderService.sendEmail(command.to(), command.to(), EmailTemplate.EMAIL_VERIFICATION.getSubject(), html);
+        notificationSenderService.sendEmail(command.to(), command.to(),
+                EmailTemplate.EMAIL_VERIFICATION.getSubject(), html);
     }
 
     @CommandHandler
@@ -57,19 +71,12 @@ public class NotificationCommandHandler {
     public void handle(SendInvoiceEmailCommand command) {
         log.info("[NotificationCommandHandler] Handling SendInvoiceEmailCommand for invoice: {}", command.invoiceId());
 
-        try {
-            // Query invoice details
-            GetInvoiceDetailsByIdQuery query = new GetInvoiceDetailsByIdQuery(command.invoiceId());
-            Optional<InvoiceDetailsDto> invoiceOpt = queryGateway.query(query,
-                            ResponseTypes.optionalInstanceOf(InvoiceDetailsDto.class))
-                    .join();
+        InvoiceDetailsDto invoice = requireData(
+                () -> queryGateway.query(new GetInvoiceDetailsByIdQuery(command.invoiceId()),
+                        ResponseTypes.optionalInstanceOf(InvoiceDetailsDto.class)).join(),
+                "Invoice", command.invoiceId());
 
-            if (invoiceOpt.isEmpty()) {
-                log.warn("[NotificationCommandHandler] Invoice not found: {}, will retry", command.invoiceId());
-                throw new DataNotFoundRetryableException("Invoice not found: " + command.invoiceId());
-            }
-            InvoiceDetailsDto invoice = invoiceOpt.get();
-            // Build template variables
+        try {
             List<InvoiceTemplateVariables.InvoiceItem> items = invoice.medicalPackages()
                     .stream()
                     .map(pkg -> InvoiceTemplateVariables.InvoiceItem.builder()
@@ -87,16 +94,15 @@ public class NotificationCommandHandler {
                     .items(items)
                     .build();
 
-
-            // Render template
             String htmlContent = emailTemplateFactory.renderTemplate(EmailTemplate.INVOICE_RECEIPT, variables);
 
-            // Send email
-            notificationSenderService.sendEmail(command.recipientEmail(), command.recipientEmail(), EmailTemplate.INVOICE_RECEIPT.getSubject(), htmlContent);
+            notificationSenderService.sendEmail(command.recipientEmail(), command.recipientEmail(),
+                    EmailTemplate.INVOICE_RECEIPT.getSubject(), htmlContent);
 
             log.info("[NotificationCommandHandler] Invoice email sent successfully to: {}", command.recipientEmail());
 
         } catch (Exception e) {
+            // Permanent (template render / SMTP): retrying will not help.
             log.error("[NotificationCommandHandler] Failed to send invoice email for: {}", command.invoiceId(), e);
         }
     }
@@ -105,23 +111,12 @@ public class NotificationCommandHandler {
     @Retryable(retryFor = DataNotFoundRetryableException.class, maxAttemptsExpression = "${retry.maxAttempts}", backoff = @Backoff(maxDelayExpression = "${retry.maxDelay}"))
     public void handle(SendExamResultEmailCommand command) {
 
+        ExamDetailsDto exam = requireData(
+                () -> queryGateway.query(new GetExamDetailsByIdQuery(command.examinationId()),
+                        ResponseTypes.optionalInstanceOf(ExamDetailsDto.class)).join(),
+                "Exam", command.examinationId());
 
         try {
-
-
-            GetExamDetailsByIdQuery query = new GetExamDetailsByIdQuery(command.examinationId());
-            Optional<ExamDetailsDto> examOpt = queryGateway.query(query,
-                            ResponseTypes.optionalInstanceOf(ExamDetailsDto.class))
-                    .join();
-
-            if (examOpt.isEmpty()) {
-                log.warn("[NotificationCommandHandler] Exam not found: {}, will retry", command.examinationId());
-                throw new DataNotFoundRetryableException("Exam not found: " + command.examinationId());
-            }
-
-            ExamDetailsDto exam = examOpt.get();
-
-            // Build list of result items with service name, doctor name, and parsed content
             List<ExamResultTemplateVariables.ResultItem> resultItems = exam.results()
                     .stream()
                     .map(result -> ExamResultTemplateVariables.ResultItem.builder()
@@ -139,18 +134,16 @@ public class NotificationCommandHandler {
                     .resultItems(resultItems)
                     .build();
 
-
-            // Render template
             String htmlContent = emailTemplateFactory.renderTemplate(EmailTemplate.EXAM_RESULT, variables);
 
-            // Send email
-            notificationSenderService.sendEmail(exam.patientEmail(), exam.patientEmail(), EmailTemplate.EXAM_RESULT.getSubject(), htmlContent);
+            notificationSenderService.sendEmail(exam.patientEmail(), exam.patientEmail(),
+                    EmailTemplate.EXAM_RESULT.getSubject(), htmlContent);
 
             log.info("[NotificationCommandHandler] Exam result email sent successfully to: {}", exam.patientEmail());
 
         } catch (Exception e) {
-            log.error("[NotificationCommandHandler] Failed to send exam result email for: {}", command.examinationId(),
-                    e);
+            log.error("[NotificationCommandHandler] Failed to send exam result email for: {}",
+                    command.examinationId(), e);
         }
     }
 
@@ -160,21 +153,12 @@ public class NotificationCommandHandler {
         log.info("[NotificationCommandHandler] Handling SendAppointmentInfoCommand for appointment: {}",
                 command.appointmentId());
 
+        AppointmentDetailsDto appointmentDetails = requireData(
+                () -> queryGateway.query(new GetAppointmentDetailsByIdQuery(command.appointmentId()),
+                        ResponseTypes.optionalInstanceOf(AppointmentDetailsDto.class)).join(),
+                "Appointment", command.appointmentId());
+
         try {
-            // Query appointment details
-            GetAppointmentDetailsByIdQuery query = new GetAppointmentDetailsByIdQuery(command.appointmentId());
-            Optional<AppointmentDetailsDto> appointmentOpt = queryGateway.query(query,
-                            ResponseTypes.optionalInstanceOf(AppointmentDetailsDto.class))
-                    .join();
-
-            if (appointmentOpt.isEmpty()) {
-                log.warn("[NotificationCommandHandler] Appointment not found: {}, will retry", command.appointmentId());
-                throw new DataNotFoundRetryableException("Appointment not found: " + command.appointmentId());
-            }
-
-            AppointmentDetailsDto appointmentDetails = appointmentOpt.get();
-
-            // Build list of service items
             List<AppointmentTemplateVariables.ServiceItem> serviceItems = appointmentDetails.getServices()
                     .stream()
                     .map(service -> AppointmentTemplateVariables.ServiceItem.builder()
@@ -182,7 +166,6 @@ public class NotificationCommandHandler {
                             .build())
                     .collect(Collectors.toList());
 
-            // Build template variables
             AppointmentTemplateVariables variables = AppointmentTemplateVariables.builder()
                     .patientName(appointmentDetails.getPatientName())
                     .appointmentId(appointmentDetails.getId())
@@ -195,13 +178,12 @@ public class NotificationCommandHandler {
                     .publicBaseUrl(publicBaseUrl)
                     .build();
 
-            // Render template
             String htmlContent = emailTemplateFactory.renderTemplate(
                     EmailTemplate.APPOINTMENT_CONFIRMATION, variables);
 
-            // Send email
             notificationSenderService.sendEmail(appointmentDetails.getPatientEmail(),
-                    appointmentDetails.getPatientEmail(), EmailTemplate.APPOINTMENT_CONFIRMATION.getSubject(), htmlContent);
+                    appointmentDetails.getPatientEmail(),
+                    EmailTemplate.APPOINTMENT_CONFIRMATION.getSubject(), htmlContent);
 
             log.info("[NotificationCommandHandler] Appointment email sent successfully to: {}",
                     appointmentDetails.getPatientEmail());
@@ -218,21 +200,12 @@ public class NotificationCommandHandler {
         log.info("[NotificationCommandHandler] Handling RemindAppointmentCommand for appointment: {}",
                 command.appointmentId());
 
+        AppointmentDetailsDto reminderAppointment = requireData(
+                () -> queryGateway.query(new GetAppointmentDetailsByIdQuery(command.appointmentId()),
+                        ResponseTypes.optionalInstanceOf(AppointmentDetailsDto.class)).join(),
+                "Appointment", command.appointmentId());
+
         try {
-            // Query appointment details
-            GetAppointmentDetailsByIdQuery query = new GetAppointmentDetailsByIdQuery(command.appointmentId());
-            Optional<AppointmentDetailsDto> appointmentOpt = queryGateway.query(query,
-                            ResponseTypes.optionalInstanceOf(AppointmentDetailsDto.class))
-                    .join();
-
-            if (appointmentOpt.isEmpty()) {
-                log.warn("[NotificationCommandHandler] Appointment not found: {}, will retry", command.appointmentId());
-                throw new DataNotFoundRetryableException("Appointment not found: " + command.appointmentId());
-            }
-
-            AppointmentDetailsDto reminderAppointment = appointmentOpt.get();
-
-            // Build template variables (preparation instructions are now in HTML template)
             AppointmentReminderTemplateVariables variables = AppointmentReminderTemplateVariables.builder()
                     .patientName(reminderAppointment.getPatientName())
                     .appointmentDate(reminderAppointment.getDate()
@@ -241,13 +214,12 @@ public class NotificationCommandHandler {
                     .medicalPackageName(reminderAppointment.getMedicalPackageName())
                     .build();
 
-            // Render template
             String htmlContent = emailTemplateFactory.renderTemplate(
                     EmailTemplate.APPOINTMENT_REMINDER, variables);
 
-            // Send email
             notificationSenderService.sendEmail(reminderAppointment.getPatientEmail(),
-                    reminderAppointment.getPatientEmail(), EmailTemplate.APPOINTMENT_REMINDER.getSubject(), htmlContent);
+                    reminderAppointment.getPatientEmail(),
+                    EmailTemplate.APPOINTMENT_REMINDER.getSubject(), htmlContent);
 
             log.info("[NotificationCommandHandler] Appointment reminder email sent successfully to: {}",
                     reminderAppointment.getPatientEmail());
@@ -256,6 +228,25 @@ public class NotificationCommandHandler {
             log.error("[NotificationCommandHandler] Failed to send appointment reminder email for: {}",
                     command.appointmentId(), e);
         }
+    }
+
+    /**
+     * Loads the data the email needs. When the read model has not caught up (empty Optional) or
+     * the query bus fails, throws {@link DataNotFoundRetryableException} OUT of the method so
+     * {@code @Retryable} can retry.
+     */
+    private <T> T requireData(java.util.function.Supplier<Optional<T>> reader, String what, String id) {
+        Optional<T> result;
+        try {
+            result = reader.get();
+        } catch (Exception e) {
+            log.warn("[NotificationCommandHandler] Query {} {} failed, will retry: {}", what, id, e.toString());
+            throw new DataNotFoundRetryableException(what + " query failed for: " + id, e);
+        }
+        return result.orElseThrow(() -> {
+            log.warn("[NotificationCommandHandler] {} not found: {}, will retry", what, id);
+            return new DataNotFoundRetryableException(what + " not found: " + id);
+        });
     }
 
     @Recover

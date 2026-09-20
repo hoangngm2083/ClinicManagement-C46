@@ -9,6 +9,8 @@ import com.clinic.c46.PaymentService.domain.aggregate.InvoiceStatus;
 import com.clinic.c46.PaymentService.domain.aggregate.PaymentMethod;
 import com.clinic.c46.PaymentService.domain.aggregate.TransactionStatus;
 import com.clinic.c46.PaymentService.domain.command.ConfirmTransactionCommand;
+import com.clinic.c46.PaymentService.domain.command.InitiatePaymentCommand;
+import com.clinic.c46.PaymentService.domain.exception.InvoiceAlreadyPaidException;
 import com.clinic.c46.PaymentService.domain.command.CreateTransactionCommand;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,6 +32,13 @@ public class TransactionServiceImpl implements TransactionService {
     private final QueryGateway queryGateway;
     private final PaymentGatewayFactory paymentGatewayFactory;
 
+    /**
+     * Creates a payment transaction for an invoice.
+     *
+     * <p>The read model is only used for the amount and a fast user-facing error; the real decision
+     * belongs to {@code InvoiceAggregate} via {@link InitiatePaymentCommand}. A transaction is
+     * created and a payment URL issued only after the aggregate approves.
+     */
     @Override
     public CompletableFuture<CreateTransactionResponse> createTransaction(String staffId,
             CreateTransactionRequest request, String clientIp) {
@@ -40,10 +49,11 @@ public class TransactionServiceImpl implements TransactionService {
         // 2. Combine the results and process the main logic
         return staffCheck.thenCombine(invoiceFetch, (__, invoice) -> invoice)
                 .thenCompose(invoice -> {
+                    // Fail-fast for UX only; NOT the guard - see InitiatePaymentCommand below.
                     if (InvoiceStatus.valueOf(invoice.status()) == InvoiceStatus.PAYED) {
-                        throw new IllegalStateException("Hóa đơn này đã được thanh toán!");
+                        throw new InvoiceAlreadyPaidException(invoice.invoiceId());
                     }
-                    return processTransactionPayment(staffId,invoice, request, clientIp);
+                    return processTransactionPayment(staffId, invoice, request, clientIp);
                 });
     }
 
@@ -102,11 +112,19 @@ public class TransactionServiceImpl implements TransactionService {
                 .paymentMethod(request.getPaymentMethod())
                 .build();
 
-        if (method == PaymentMethod.CASH) {
-            return handleCashPayment(createCommand, transactionId);
-        }
-        return handleGatewayPayment(createCommand, transactionId, invoice, clientIp, method);
+        // Take the lock on InvoiceAggregate FIRST. If the invoice is paid or already has a
+        // running transaction this future fails and nothing below executes.
+        InitiatePaymentCommand initiateCommand = InitiatePaymentCommand.builder()
+                .invoiceId(request.getInvoiceId())
+                .transactionId(transactionId)
+                .paymentMethod(request.getPaymentMethod())
+                .amount(invoice.totalAmount())
+                .build();
 
+        return commandGateway.send(initiateCommand)
+                .thenCompose(__ -> method == PaymentMethod.CASH
+                        ? handleCashPayment(createCommand, transactionId)
+                        : handleGatewayPayment(createCommand, transactionId, invoice, clientIp, method));
     }
 
     private CompletableFuture<CreateTransactionResponse> handleCashPayment(CreateTransactionCommand createCommand,
@@ -128,13 +146,15 @@ public class TransactionServiceImpl implements TransactionService {
     private CompletableFuture<CreateTransactionResponse> handleGatewayPayment(CreateTransactionCommand createCommand,
             String transactionId, InvoiceDto invoice, String clientIp, PaymentMethod method) {
 
-        PaymentGateway gateway = paymentGatewayFactory.get(method);
-        String paymentUrl = gateway.generateURL(transactionId, invoice.totalAmount(), clientIp);
-
+        // Issue the payment URL only after the aggregate approved.
         return commandGateway.send(createCommand)
-                .thenApply(__ -> CreateTransactionResponse.builder()
-                        .transactionId(transactionId)
-                        .paymentUrl(paymentUrl)
-                        .build());
+                .thenApply(__ -> {
+                    PaymentGateway gateway = paymentGatewayFactory.get(method);
+                    String paymentUrl = gateway.generateURL(transactionId, invoice.totalAmount(), clientIp);
+                    return CreateTransactionResponse.builder()
+                            .transactionId(transactionId)
+                            .paymentUrl(paymentUrl)
+                            .build();
+                });
     }
 }

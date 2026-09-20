@@ -1,6 +1,7 @@
 package com.clinic.c46.BookingService.application.saga.BookingProcessing;
 
 
+import com.clinic.c46.BookingService.application.saga.IdGenerator;
 import com.clinic.c46.BookingService.domain.command.CreateAppointmentCommand;
 import com.clinic.c46.BookingService.domain.command.ReleaseFingerprintCommand;
 import com.clinic.c46.BookingService.domain.command.ReleaseLockedSlotCommand;
@@ -31,9 +32,14 @@ import org.axonframework.spring.stereotype.Saga;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.Duration;
-import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 
+/**
+ * Booking flow: lock slot -> verify email -> create patient -> create appointment.
+ *
+ * <p>Two distinct failure paths: {@link #onBookingDeadline(String)} (timeout) ALWAYS rolls back,
+ * only {@link #onStepFailed} may retry. Every retry must {@link #rearmOverallDeadline()},
+ * otherwise the saga loses its timeout and the slot stays locked forever.
+ */
 @Saga
 @Slf4j
 @NoArgsConstructor
@@ -45,8 +51,9 @@ public class BookingProcessingSaga {
     private static final int MAX_RETRY = 3;
     private static final String RETRY_CREATE_PATIENT = "retry-create-patient";
     private static final String RETRY_CREATE_APPOINTMENT = "retry-create-appointment";
-    private final Duration BOOKING_TIMEOUT = Duration.ofMinutes(10);
-    private final long SCHEDULE_RETRY = 500L;
+    private static final Duration BOOKING_TIMEOUT = Duration.ofMinutes(10);
+    private static final long SCHEDULE_RETRY_MILLIS = 500L;
+
     @Autowired
     @JsonIgnore
     private transient CommandGateway commandGateway;
@@ -56,6 +63,10 @@ public class BookingProcessingSaga {
     @Autowired
     @JsonIgnore
     private transient DeadlineManager deadlineManager;
+    @Autowired
+    @JsonIgnore
+    private transient IdGenerator idGenerator;
+
     private int retryCountPatient = 0;
     private int retryCountAppointment = 0;
 
@@ -72,10 +83,12 @@ public class BookingProcessingSaga {
     private String patientId;
     private String appointmentId;
     private String verificationId;
+    /** Whether the patient was actually created - decides if compensation is needed. */
+    private boolean patientCreated = false;
 
     @StartSaga
     @SagaEventHandler(associationProperty = "bookingId")
-    private void handle(SlotLockedEvent event) {
+    public void handle(SlotLockedEvent event) {
         log.info("SlotLockedEvent in Saga for bookingId Id : {}", event.bookingId());
         this.stateMachine = BookingProcessingStateMachine.LOCKED;
         this.bookingId = event.bookingId();
@@ -85,10 +98,9 @@ public class BookingProcessingSaga {
         this.fingerprint = event.fingerprint();
         this.slotId = event.slotId();
 
-        this.deadlineId = deadlineManager.schedule(BOOKING_TIMEOUT, DEADLINE_NAME, this.bookingId);
+        rearmOverallDeadline();
 
-        this.verificationId = UUID.randomUUID()
-                .toString();
+        this.verificationId = idGenerator.newId();
 
         SagaLifecycle.associateWith("verificationId", this.verificationId);
         this.commandGateway.send(VerifyEmailCommand.builder()
@@ -100,16 +112,14 @@ public class BookingProcessingSaga {
     }
 
     @SagaEventHandler(associationProperty = "verificationId")
-    private void handle(EmailVerificationFailedEvent event) {
-        this.reason = EmailVerificationFailedEvent.class.getSimpleName()
-                .replace("Event", "");
-        handleErrorOrTimeout();
+    public void handle(EmailVerificationFailedEvent event) {
+        // Email verification failure is a BUSINESS error - retrying will not help.
+        onStepFailed(EmailVerificationFailedEvent.class.getSimpleName().replace("Event", ""), false);
     }
 
     @SagaEventHandler(associationProperty = "verificationId")
-    private void handle(EmailVerifiedEvent event) {
-        this.patientId = UUID.randomUUID()
-                .toString();
+    public void handle(EmailVerifiedEvent event) {
+        this.patientId = idGenerator.newId();
         SagaLifecycle.associateWith("patientId", this.patientId);
         commandGateway.send(CreatePatientCommand.builder()
                 .patientId(this.patientId)
@@ -121,16 +131,14 @@ public class BookingProcessingSaga {
     }
 
     @SagaEventHandler(associationProperty = "patientId")
-    private void on(PatientCreationFailedEvent event) {
-        this.reason = PatientCreationFailedEvent.class.getSimpleName()
-                .replace("Event", "");
-        handleErrorOrTimeout();
+    public void on(PatientCreationFailedEvent event) {
+        onStepFailed(PatientCreationFailedEvent.class.getSimpleName().replace("Event", ""), true);
     }
 
     @SagaEventHandler(associationProperty = "patientId")
-    private void on(PatientCreatedEvent event) {
-        this.appointmentId = UUID.randomUUID()
-                .toString();
+    public void on(PatientCreatedEvent event) {
+        this.patientCreated = true;
+        this.appointmentId = idGenerator.newId();
 
         SagaLifecycle.associateWith("appointmentId", this.appointmentId);
 
@@ -144,52 +152,37 @@ public class BookingProcessingSaga {
     }
 
     @SagaEventHandler(associationProperty = "appointmentId")
-    private void on(AppointmentCreationFailedEvent event) {
-        this.reason = AppointmentCreationFailedEvent.class.getSimpleName()
-                .replace("Event", "");
-        handleErrorOrTimeout();
+    public void on(AppointmentCreationFailedEvent event) {
+        onStepFailed(AppointmentCreationFailedEvent.class.getSimpleName().replace("Event", ""), true);
     }
 
-    //    @EndSaga
     @SagaEventHandler(associationProperty = "appointmentId")
-    private void handle(AppointmentCreatedEvent event) {
+    public void handle(AppointmentCreatedEvent event) {
         this.stateMachine = BookingProcessingStateMachine.PENDING_RELEASE_SLOT_LOCKED;
         SagaLifecycle.associateWith("fingerprint", this.fingerprint);
 
-        // Send ReleaseFingerprintCommand asynchronously
         this.commandGateway.send(ReleaseFingerprintCommand.builder()
                         .slotId(this.slotId)
                         .fingerprint(this.fingerprint)
                         .build())
-                .thenCompose(result -> {
-                    // Wait a bit to ensure appointment is saved before sending notification
-                    return CompletableFuture.runAsync(() -> {
-                        try {
-                            Thread.sleep(2000); // Wait 2 seconds for event processing
-                        } catch (InterruptedException e) {
-                            Thread.currentThread().interrupt();
-                        }
-                    }).thenCompose(v -> {
-                        // After releasing fingerprint and delay, send appointment email notification
-                        String notificationId = UUID.randomUUID()
-                                .toString();
-                        return this.commandGateway.send(SendAppointmentInfoCommand.builder()
-                                .notificationId(notificationId)
-                                .appointmentId(this.appointmentId)
-                                .build());
-                    });
-                })
                 .exceptionally(ex -> {
-                    log.error("Failed to send appointment notification email for appointmentId: {}", this.appointmentId,
-                            ex.getMessage());
+                    log.error("Failed to release fingerprint for appointmentId: {}", this.appointmentId, ex);
                     return null;
                 });
-
     }
 
+    /**
+     * Booking completed.
+     *
+     * <p>KNOWN ISSUE: associating on {@code fingerprint} is wrong - one fingerprint can hold seats
+     * in several slots the same day, so two sagas share {@code fingerprint=X} and slot A's
+     * {@code FingerprintReleasedEvent} also ends slot B's saga. Proper fix is to carry
+     * {@code bookingId} on the command/event and associate on that, which changes the event schema
+     * and needs {@code @Revision} + an upcaster.
+     */
     @EndSaga
     @SagaEventHandler(associationProperty = "fingerprint")
-    private void on(FingerprintReleasedEvent event) {
+    public void on(FingerprintReleasedEvent event) {
         this.cancelDeadline();
         this.eventGateway.publish(BookingCompletedEvent.builder()
                 .bookingId(this.bookingId)
@@ -197,51 +190,77 @@ public class BookingProcessingSaga {
                 .patientId(this.patientId)
                 .build());
         this.stateMachine = BookingProcessingStateMachine.COMPLETED;
+
+        // Sent after the booking completes; NotificationService retries if the read model lags.
+        this.commandGateway.send(SendAppointmentInfoCommand.builder()
+                        .notificationId(idGenerator.newId())
+                        .appointmentId(this.appointmentId)
+                        .build())
+                .exceptionally(ex -> {
+                    log.error("Failed to send appointment notification email for appointmentId: {}",
+                            this.appointmentId, ex);
+                    return null;
+                });
     }
 
-
+    /**
+     * Overall timeout: ALWAYS rolls back, whatever the current state.
+     */
     @DeadlineHandler(deadlineName = DEADLINE_NAME)
     public void onBookingDeadline(String bookingId) {
+        log.warn("[BookingProcessingSaga] Het gio cho bookingId {} o trang thai {}",
+                bookingId, this.stateMachine);
         this.reason = BookingProcessingStateMachine.TIMEOUT.name();
-        handleErrorOrTimeout();
-
+        this.stateMachine = BookingProcessingStateMachine.TIMEOUT;
+        rollbackWithCompensation();
     }
 
+    /**
+     * A saga step failed.
+     *
+     * @param reason    reported back to the person who booked
+     * @param retryable true for infrastructure errors, false for business errors
+     */
+    private void onStepFailed(String reason, boolean retryable) {
+        this.reason = reason;
 
-    private void handleErrorOrTimeout() {
-        this.cancelDeadline();
-        if (this.stateMachine == BookingProcessingStateMachine.PENDING_VERIFY_PATIENT_EMAIL || this.stateMachine == BookingProcessingStateMachine.LOCKED) {
-            this.rollbackWithCompensation();
+        if (!retryable) {
+            cancelDeadline();
+            rollbackWithCompensation();
             return;
         }
 
         if (this.stateMachine == BookingProcessingStateMachine.PENDING_CREATE_PATIENT) {
-            this.retryCreatePatient();
+            retryCreatePatient();
+            return;
+        }
+        if (this.stateMachine == BookingProcessingStateMachine.PENDING_CREATE_APPOINTMENT) {
+            retryCreateAppointment();
             return;
         }
 
-        if (this.stateMachine == BookingProcessingStateMachine.PENDING_CREATE_APPOINTMENT) {
-            this.retryCreateAppointment();
-        }
-
+        cancelDeadline();
+        rollbackWithCompensation();
     }
 
     private void rollbackWithCompensation() {
         log.warn("[rollbackWithCompensation] for [bookingId]: {}", this.bookingId);
-        // 1. Release slot
+
+        // 1. Give the held seat back
         this.commandGateway.send(ReleaseLockedSlotCommand.builder()
                 .slotId(this.slotId)
                 .fingerprint(this.fingerprint)
                 .build());
 
-        // 2. Nếu patient đã tạo → gửi DeletePatientCommand (hoặc MarkAsInvalid)
-        if (this.patientId != null && this.stateMachine == BookingProcessingStateMachine.PENDING_CREATE_APPOINTMENT) {
+        // 2. Delete the patient only if one was actually created
+        if (this.patientCreated && this.patientId != null) {
             commandGateway.send(DeletePatientCommand.builder()
                     .patientId(this.patientId)
                     .build());
         }
+
         log.error("[Publish Booking Rejected] for [bookingId]: {}, [state]: {}", this.bookingId, this.stateMachine);
-        // 3. Publish rejected + end saga
+        // 3. Tell the booker and end the saga
         eventGateway.publish(BookingRejectedEvent.builder()
                 .bookingId(this.bookingId)
                 .reason(this.reason)
@@ -252,19 +271,18 @@ public class BookingProcessingSaga {
     private void retryCreatePatient() {
         if (this.retryCountPatient >= MAX_RETRY) {
             log.error("Max retry exceeded for patient creation. Rollback.");
+            cancelDeadline();
             rollbackWithCompensation();
             return;
         }
         this.retryCountPatient++;
-
-        // schedule retry after e.g., 30s * retryCount
-        Duration backoff = Duration.ofMillis(this.SCHEDULE_RETRY * this.retryCountPatient);
-        deadlineManager.schedule(backoff, RETRY_CREATE_PATIENT, this.patientId);
+        // Re-arm the overall deadline: a retrying saga must never lose its safety net.
+        rearmOverallDeadline();
+        deadlineManager.schedule(backoff(this.retryCountPatient), RETRY_CREATE_PATIENT, this.patientId);
     }
 
     @DeadlineHandler(deadlineName = RETRY_CREATE_PATIENT)
     public void onRetryCreatePatient(String patientId) {
-        // re-send create patient command (idempotent)
         commandGateway.send(CreatePatientCommand.builder()
                 .patientId(this.patientId)
                 .email(this.email)
@@ -273,18 +291,16 @@ public class BookingProcessingSaga {
                 .build());
     }
 
-
     private void retryCreateAppointment() {
         if (this.retryCountAppointment >= MAX_RETRY) {
             log.error("[Max retry exceeded] for [appointment creation] => [Rollback].");
+            cancelDeadline();
             rollbackWithCompensation();
             return;
         }
         this.retryCountAppointment++;
-        // schedule retry after e.g., 500ms * retryCount
-        Duration backoff = Duration.ofMillis(this.SCHEDULE_RETRY * this.retryCountAppointment);
-        deadlineManager.schedule(backoff, RETRY_CREATE_APPOINTMENT, this.appointmentId);
-
+        rearmOverallDeadline();
+        deadlineManager.schedule(backoff(this.retryCountAppointment), RETRY_CREATE_APPOINTMENT, this.appointmentId);
     }
 
     @DeadlineHandler(deadlineName = RETRY_CREATE_APPOINTMENT)
@@ -296,10 +312,21 @@ public class BookingProcessingSaga {
                 .build());
     }
 
+    private static Duration backoff(int attempt) {
+        return Duration.ofMillis(SCHEDULE_RETRY_MILLIS * attempt);
+    }
+
+    /** Cancels the previous overall deadline (if any) and schedules a fresh one. */
+    private void rearmOverallDeadline() {
+        cancelDeadline();
+        this.deadlineId = deadlineManager.schedule(BOOKING_TIMEOUT, DEADLINE_NAME, this.bookingId);
+    }
+
     private void cancelDeadline() {
         if (deadlineId != null) {
             deadlineManager.cancelSchedule(DEADLINE_NAME, deadlineId);
             log.info("Deadline cancelled for bookingId: {}", bookingId);
+            deadlineId = null;
         }
     }
 }

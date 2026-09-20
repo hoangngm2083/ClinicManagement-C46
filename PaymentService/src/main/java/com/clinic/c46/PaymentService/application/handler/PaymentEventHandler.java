@@ -6,6 +6,7 @@ import com.clinic.c46.CommonService.event.payment.TransactionCompletedEvent;
 import com.clinic.c46.CommonService.query.invoice.GetInvoiceDetailsByIdQuery;
 import com.clinic.c46.PaymentService.domain.aggregate.TransactionStatus;
 import com.clinic.c46.PaymentService.domain.command.MarkInvoicePaidCommand;
+import com.clinic.c46.PaymentService.domain.command.ReleasePaymentCommand;
 import com.clinic.c46.PaymentService.domain.event.InvoicePaidEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,13 +27,26 @@ public class PaymentEventHandler {
 
     @EventHandler
     public void on(TransactionCompletedEvent event) {
-        // 1. Check Transaction status (this logic is OK)
         TransactionStatus transactionStatus = TransactionStatus.valueOf(event.transactionStatus());
+
         if (transactionStatus.equals(TransactionStatus.FAILED)) {
+            // Transaction failed -> MUST release the lock, otherwise the invoice is stuck in
+            // PAYMENT_IN_PROGRESS forever and the patient can never pay again.
+            commandGateway.send(ReleasePaymentCommand.builder()
+                            .invoiceId(event.invoiceId())
+                            .transactionId(event.transactionId())
+                            .reason("TRANSACTION_FAILED")
+                            .build())
+                    .whenComplete((__, throwable) -> {
+                        if (throwable != null) {
+                            log.error("Failed to release payment lock for InvoiceId: {}", event.invoiceId(),
+                                    throwable);
+                        }
+                    });
             return;
         }
 
-        // 2. Send Command immediately.
+        // Send Command immediately.
         // Aggregate (Command Handler) will automatically check the current state.
         MarkInvoicePaidCommand command = new MarkInvoicePaidCommand(event.invoiceId(), event.transactionId());
 

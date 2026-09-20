@@ -1,6 +1,7 @@
 package com.clinic.c46.StaffService.application.service;
 
 
+import com.clinic.c46.CommonService.command.auth.CreateAccountCommand;
 import com.clinic.c46.StaffService.application.dto.CreateStaffRequest;
 import com.clinic.c46.StaffService.application.dto.RequestDayOffsRequest;
 import com.clinic.c46.StaffService.application.dto.UpdateStaffRequest;
@@ -28,6 +29,15 @@ public class StaffServiceImpl implements StaffService {
     private final CommandGateway commandGateway;
     private final StaffViewRepository staffViewRepository;
 
+    /**
+     * Creates a staff member and their login account.
+     *
+     * <p>The password travels only in {@link CreateAccountCommand} sent straight to AuthService.
+     * Axon does not store commands, so the secret never reaches the event store.
+     *
+     * <p>Order matters: staff first (we need a real staffId), account second, so a failed staff
+     * creation leaves no orphan account.
+     */
     @Override
     public CompletableFuture<String> createStaff(CreateStaffRequest request) {
         // Bổ sung check department
@@ -38,12 +48,20 @@ public class StaffServiceImpl implements StaffService {
 
         String staffId = UUID.randomUUID()
                 .toString();
+        Role role = Role.findByCode(request.role());
 
         CreateStaffCommand command = new CreateStaffCommand(staffId, request.name(), request.email(), request.phone(),
-                request.description(), request.image(), Role.findByCode(request.role()), request.eSignature(),
-                request.departmentId(), request.accountName(), request.password());
+                request.description(), request.image(), role, request.eSignature(),
+                request.departmentId(), request.accountName());
 
         return commandGateway.send(command)
+                .thenCompose(result -> commandGateway.send(CreateAccountCommand.builder()
+                        .accountId(UUID.randomUUID().toString())
+                        .accountName(request.accountName())
+                        .password(request.password())
+                        .staffId(staffId)
+                        .role(role.name())
+                        .build()))
                 .thenApply(result -> staffId);
     }
 

@@ -1,59 +1,68 @@
 package com.clinic.c46.ExaminationFlowService.infrastructure.config.ws;
 
+import com.clinic.c46.CommonService.security.JwtTokenVerifier;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
+import org.springframework.messaging.MessagingException;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
+/**
+ * Authenticates a WebSocket session on the CONNECT frame.
+ *
+ * <p>The principal MUST come from a verified claim, never from the raw header: this channel pushes
+ * {@code QueueItemResponse} (patient medical records) via {@code sendToUser(staffId, ...)}, so
+ * trusting the client-supplied string would let anyone read them and act as that doctor.
+ * Invalid or expired tokens are rejected at CONNECT.
+ */
+@Slf4j
 @Component
+@RequiredArgsConstructor
 public class AuthChannelInterceptor implements ChannelInterceptor {
 
-    // TODO: sửa lại command gateway -> gửi command verify token
-    // Giả định JwtService của bạn có phương thức để xác thực và trích xuất ID
-//    private final JwtService jwtService;
+    private static final String AUTHORIZATION_HEADER = "Authorization";
 
-    // @Autowired qua constructor
+    private final JwtTokenVerifier jwtTokenVerifier;
+
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
         StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
 
-        // Chỉ xử lý thông điệp CONNECT (thông điệp đầu tiên khi thiết lập WS)
-        if (accessor != null && StompCommand.CONNECT.equals(accessor.getCommand())) {
-
-//            // 1. Lấy JWT từ Header STOMP (hoặc Query parameter nếu bạn dùng HandshakeInterceptor)
-//            // Client thường gửi JWT qua header "Authorization" trong frame CONNECT
-            String token = accessor.getFirstNativeHeader("Authorization");
-//
-            if (token != null && token.startsWith("Bearer ")) {
-                token = token.substring(7);
-            }
-//
-//            if (token != null && jwtService.validateToken(token)) {
-//
-//                // 2. Trích xuất Doctor ID (Username) từ JWT
-//                String doctorId = jwtService.extractUsername(token);
-
-            // 3. Tạo đối tượng Authentication (Principal)
-            Authentication auth = new UsernamePasswordAuthenticationToken(token, // doctorId,
-                    null, // Không cần credentials/password
-                    null  // Danh sách quyền hạn (Authorities)
-            );
-
-            // 4. Gắn Principal vào Session
-            accessor.setUser(auth);
-//
-//                // Sau bước này, principal.getName() sẽ trả về doctorId
-//            } else {
-//                // Nếu token không hợp lệ, bạn có thể ném ngoại lệ hoặc từ chối kết nối
-//                // throw new MessagingException("Unauthorized");
+        // Only CONNECT is authenticated; later frames reuse the session principal.
+        if (accessor == null || !StompCommand.CONNECT.equals(accessor.getCommand())) {
+            return message;
         }
+
+        String authorization = accessor.getFirstNativeHeader(AUTHORIZATION_HEADER);
+
+        JwtTokenVerifier.AuthenticatedUser user = jwtTokenVerifier.verify(authorization)
+                .orElseThrow(() -> {
+                    log.warn("[AuthChannelInterceptor] Rejecting WebSocket connection: invalid token");
+                    return new MessagingException("Unauthorized: invalid or expired token");
+                });
+
+        accessor.setUser(new UsernamePasswordAuthenticationToken(
+                user.principalId(),   // verified staffId, not the client-supplied string
+                null,
+                authorities(user.role())));
+
+        log.info("[AuthChannelInterceptor] WebSocket authenticated for staffId: {}", user.principalId());
         return message;
     }
 
-
+    private static List<GrantedAuthority> authorities(String role) {
+        return role == null
+                ? List.of()
+                : List.of(new SimpleGrantedAuthority("ROLE_" + role));
+    }
 }

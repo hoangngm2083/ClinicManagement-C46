@@ -34,22 +34,21 @@ public class SlotProjection {
 
 
         SlotView slotView = slotRepository.findById(event.slotId())
-                .orElse(null);
+                .orElseThrow(() -> new IllegalStateException("Slot not found: " + event.slotId()));
 
-        if (slotView == null) throw new IllegalStateException("Slot not found");
         slotView.lock();
 
         log.info("===========   Slot Projection: slot {} locked    ===========", slotView.getSlotId());
         slotRepository.save(slotView);
     }
 
+    /** Booking cancelled/timed out -> give the seat back. Must be {@code release()}, not {@code lock()}. */
     @EventHandler
     public void on(LockedSlotReleasedEvent event) {
         SlotView slotView = slotRepository.findById(event.slotId())
-                .orElse(null);
+                .orElseThrow(() -> new IllegalStateException("Slot not found: " + event.slotId()));
 
-        if (slotView == null) throw new IllegalStateException("Slot not found");
-        slotView.lock();
+        slotView.release();
 
         log.info("===========   Slot Projection: slot {} released ===========", slotView.getSlotId());
         slotRepository.save(slotView);

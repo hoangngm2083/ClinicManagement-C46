@@ -9,10 +9,13 @@ import com.clinic.c46.CommonService.query.examinationFlow.GetMedicalFormByIdQuer
 import com.clinic.c46.CommonService.query.medicalPackage.GetAllPackagesInIdsQuery;
 import com.clinic.c46.PaymentService.domain.aggregate.InvoiceStatus;
 import com.clinic.c46.PaymentService.domain.event.InvoicePaidEvent;
+import com.clinic.c46.PaymentService.domain.event.PaymentInitiatedEvent;
+import com.clinic.c46.PaymentService.domain.event.PaymentReleasedEvent;
 import com.clinic.c46.PaymentService.infrastructure.adapter.persistence.projection.InvoiceProjection;
 import com.clinic.c46.PaymentService.infrastructure.adapter.persistence.projection.MedicalPackageRep;
 import com.clinic.c46.PaymentService.infrastructure.adapter.persistence.repository.InvoiceRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.axonframework.eventhandling.EventHandler;
 import org.axonframework.messaging.responsetypes.ResponseTypes;
 import org.axonframework.queryhandling.QueryGateway;
@@ -21,11 +24,23 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
+/**
+ * Builds the invoice read model.
+ *
+ * <p>Handlers here MUST stay synchronous. Finishing with {@code future.thenAccept(this::save)}
+ * lets Axon commit the token before the row is written: a crash in between loses the invoice for
+ * good (replay will not redo it) and the RECEPTION_PAYMENT step hangs forever. It also runs the
+ * save outside the UnitOfWork and swallows every exception.
+ *
+ * <p>Known coupling: this handler queries ExaminationFlowService and MedicalPackageService, so
+ * PaymentService cannot project events on its own. Better would be to carry {@code patientId} +
+ * {@code packageIds} on {@code CreateInvoiceCommand} (the saga already has them).
+ */
 @Component
 @RequiredArgsConstructor
+@Slf4j
 public class InvoiceProjector {
 
     private final InvoiceRepository invoiceRepository;
@@ -33,94 +48,78 @@ public class InvoiceProjector {
 
     @EventHandler
     public void on(InvoiceCreatedEvent event) {
-        // Check if snapshotPrice is valid (not null and >= 0)
-        if (event.snapshotPrice() != null && event.snapshotPrice().compareTo(BigDecimal.ZERO) >= 0) {
-            // Use snapshotPrice instead of fetching current package prices
-            CompletableFuture<InvoiceProjection> projectionFuture = fetchMedicalForm(event.medicalFormId()).thenCompose(
-                    medicalFormDto -> createProjectionWithSnapshotPrice(medicalFormDto, event.invoiceId(), event.snapshotPrice()));
-            projectionFuture.thenAccept(this::saveProjection);
-        } else {
-            // Use current medical package prices
-            CompletableFuture<InvoiceProjection> projectionFuture = fetchMedicalForm(event.medicalFormId()).thenCompose(
-                    medicalFormDto -> fetchAndProcessPackages(medicalFormDto, event.invoiceId()));
-            projectionFuture.thenAccept(this::saveProjection);
-        }
+        MedicalFormDto medicalForm = fetchMedicalForm(event.medicalFormId());
+        Set<MedicalPackageRep> packages = fetchPackages(medicalForm.packageIds());
+
+        BigDecimal totalAmount = hasValidSnapshotPrice(event)
+                // Price agreed at booking time - unaffected by later package price changes.
+                ? event.snapshotPrice()
+                : packages.stream()
+                        .map(MedicalPackageRep::price)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        InvoiceProjection projection = InvoiceProjection.builder()
+                .id(event.invoiceId())
+                .patientId(medicalForm.patientId())
+                .totalAmount(totalAmount)
+                .medicalPackages(packages)
+                .status(InvoiceStatus.PENDING_PAYMENT)
+                .build();
+        projection.markCreated();
+
+        invoiceRepository.save(projection);
+        log.info("[InvoiceProjector] Created invoice view {} (totalAmount={})",
+                event.invoiceId(), totalAmount);
     }
 
     @EventHandler
     public void on(InvoicePaidEvent event) {
-        invoiceRepository.findById(event.getInvoiceId())
+        updateStatus(event.getInvoiceId(), InvoiceStatus.PAYED);
+    }
+
+    /** Invoice locked to a transaction - the read model must reflect it so the UI blocks a re-click. */
+    @EventHandler
+    public void on(PaymentInitiatedEvent event) {
+        updateStatus(event.invoiceId(), InvoiceStatus.PAYMENT_IN_PROGRESS);
+    }
+
+    /** Transaction failed -> reopen the invoice for another payment attempt. */
+    @EventHandler
+    public void on(PaymentReleasedEvent event) {
+        updateStatus(event.invoiceId(), InvoiceStatus.PENDING_PAYMENT);
+    }
+
+    private void updateStatus(String invoiceId, InvoiceStatus status) {
+        invoiceRepository.findById(invoiceId)
                 .ifPresent(invoice -> {
-                    invoice.setStatus(InvoiceStatus.PAYED);
+                    invoice.setStatus(status);
                     invoice.markUpdated();
                     invoiceRepository.save(invoice);
                 });
     }
 
+    private static boolean hasValidSnapshotPrice(InvoiceCreatedEvent event) {
+        return event.snapshotPrice() != null
+                && event.snapshotPrice().compareTo(BigDecimal.ZERO) >= 0;
+    }
 
-    private CompletableFuture<MedicalFormDto> fetchMedicalForm(String medicalFormId) {
+    /** Synchronous on purpose: the error must escape so Axon can retry or park it in the DLQ. */
+    private MedicalFormDto fetchMedicalForm(String medicalFormId) {
         return queryGateway.query(new GetMedicalFormByIdQuery(medicalFormId),
                         ResponseTypes.optionalInstanceOf(MedicalFormDto.class))
-                .thenApply(medicalFormOpt -> medicalFormOpt.orElseThrow(
-                        () -> new ResourceNotFoundException("Phiếu khám bệnh không tìm thấy")));
+                .join()
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Không tìm thấy phiếu khám bệnh: " + medicalFormId));
     }
 
-
-    private CompletableFuture<InvoiceProjection> fetchAndProcessPackages(MedicalFormDto medicalFormDto,
-            String invoiceId) {
-
-        return queryGateway.query(new GetAllPackagesInIdsQuery(medicalFormDto.packageIds()),
+    private Set<MedicalPackageRep> fetchPackages(Set<String> packageIds) {
+        List<MedicalPackageDTO> packages = queryGateway.query(new GetAllPackagesInIdsQuery(packageIds),
                         ResponseTypes.multipleInstancesOf(MedicalPackageDTO.class))
-                .thenApply(
-                        medicalPackageDTOs -> createProjectionFromForm(medicalFormDto, invoiceId, medicalPackageDTOs));
-    }
+                .join();
 
-
-    private InvoiceProjection createProjectionFromForm(MedicalFormDto medicalFormDto, String invoiceId,
-            List<MedicalPackageDTO> medicalPackageDTOs) {
-
-        Set<MedicalPackageRep> medicalPackages = medicalPackageDTOs.stream()
-                .map(dto -> new MedicalPackageRep(dto.medicalPackageId(), dto.name(), dto.price(), dto.priceVersion()))
+        return packages.stream()
+                .map(dto -> new MedicalPackageRep(dto.medicalPackageId(), dto.name(),
+                        dto.price(), dto.priceVersion()))
                 .collect(Collectors.toSet());
-
-        BigDecimal totalAmount = medicalPackageDTOs.stream()
-                .map(MedicalPackageDTO::price)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        return InvoiceProjection.builder()
-                .id(invoiceId)
-                .patientId(medicalFormDto.patientId())
-                .totalAmount(totalAmount)
-                .medicalPackages(medicalPackages)
-                .status(InvoiceStatus.PENDING_PAYMENT)
-                .build();
     }
-
-    private CompletableFuture<InvoiceProjection> createProjectionWithSnapshotPrice(MedicalFormDto medicalFormDto,
-            String invoiceId, BigDecimal snapshotPrice) {
-
-        return queryGateway.query(new GetAllPackagesInIdsQuery(medicalFormDto.packageIds()),
-                        ResponseTypes.multipleInstancesOf(MedicalPackageDTO.class))
-                .thenApply(medicalPackageDTOs -> {
-                    Set<MedicalPackageRep> medicalPackages = medicalPackageDTOs.stream()
-                            .map(dto -> new MedicalPackageRep(dto.medicalPackageId(), dto.name(), dto.price(), dto.priceVersion()))
-                            .collect(Collectors.toSet());
-
-                    return InvoiceProjection.builder()
-                            .id(invoiceId)
-                            .patientId(medicalFormDto.patientId())
-                            .totalAmount(snapshotPrice) // Use snapshotPrice instead of current prices
-                            .medicalPackages(medicalPackages)
-                            .status(InvoiceStatus.PENDING_PAYMENT)
-                            .build();
-                });
-    }
-
-
-    private void saveProjection(InvoiceProjection projection) {
-        projection.markCreated();
-        invoiceRepository.save(projection);
-    }
-
-
 }

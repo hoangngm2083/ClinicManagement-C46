@@ -16,6 +16,7 @@ import com.clinic.c46.ExaminationFlowService.domain.aggregate.QueueItemAggregate
 import com.clinic.c46.ExaminationFlowService.domain.aggregate.QueueItemType;
 import com.clinic.c46.ExaminationFlowService.domain.command.CompleteMedicalFormCommand;
 import com.clinic.c46.ExaminationFlowService.domain.command.CreateQueueItemCommand;
+import com.clinic.c46.ExaminationFlowService.domain.event.ClinicWorkFlowFailedEvent;
 import com.clinic.c46.ExaminationFlowService.domain.event.MedicalFormCompletedEvent;
 import com.clinic.c46.ExaminationFlowService.domain.event.MedicalFormCreatedEvent;
 import com.clinic.c46.ExaminationFlowService.domain.event.QueueItemCompletedEvent;
@@ -29,6 +30,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.axonframework.deadline.DeadlineManager;
 import org.axonframework.deadline.annotation.DeadlineHandler;
+import org.axonframework.eventhandling.gateway.EventGateway;
 import org.axonframework.messaging.responsetypes.ResponseTypes;
 import org.axonframework.modelling.saga.SagaEventHandler;
 import org.axonframework.modelling.saga.SagaLifecycle;
@@ -42,6 +44,15 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.util.*;
 
+/**
+ * Orchestrates one medical form: create invoice -> create examination -> push each service
+ * through the queue -> payment -> done.
+ *
+ * <p>Every failure path must be bounded and observable: queue-item retries are capped at
+ * {@link #MAX_QUEUE_ITEM_RETRY}, the whole workflow has {@link #WORKFLOW_TIMEOUT}, and giving up
+ * emits {@link ClinicWorkFlowFailedEvent}. Without those a failed command only logs and the form
+ * hangs forever while the patient waits.
+ */
 @Saga
 @Slf4j
 @NoArgsConstructor
@@ -49,6 +60,16 @@ import java.util.*;
 @Setter
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ClinicWorkFlowProcessingSaga {
+
+    /** Max attempts to create a queue item. */
+    public static final int MAX_QUEUE_ITEM_RETRY = 3;
+    /** Overall budget for the workflow before it is declared failed. */
+    public static final Duration WORKFLOW_TIMEOUT = Duration.ofHours(8);
+
+    private static final String QUEUE_ITEM_DEADLINE = "queue-item-timeout";
+    private static final String WORKFLOW_DEADLINE = "clinic-workflow-timeout";
+    private static final Duration QUEUE_ITEM_RETRY_INTERVAL = Duration.ofMinutes(5);
+
     @Autowired
     @JsonIgnore
     private transient CommandGateway commandGateway;
@@ -61,6 +82,9 @@ public class ClinicWorkFlowProcessingSaga {
     @Autowired
     @JsonIgnore
     private transient DeadlineManager deadlineManager;
+    @Autowired
+    @JsonIgnore
+    private transient EventGateway eventGateway;
 
     private String medicalFormId;
     private String patientId;
@@ -71,6 +95,9 @@ public class ClinicWorkFlowProcessingSaga {
     private PriorityQueue<ServiceRepDto> requestServiceSorted = new PriorityQueue<>();
     // KHỞI TẠO SET NÀY!
     private Set<String> completedServices = new HashSet<>();
+    /** Attempts spent on the current queue item - caps the retry loop. */
+    private int queueItemRetryCount = 0;
+    private String workflowDeadlineId;
 
     private ClinicWorkFlowProcessingStateMachine stateMachine;
 
@@ -84,16 +111,22 @@ public class ClinicWorkFlowProcessingSaga {
         this.patientId = event.patientId();
         this.invoiceId = event.invoiceId();
         this.examinationId = event.examinationId();
+
+        // Safety net: if a step hangs silently this deadline fails the workflow instead of
+        // leaving the form stuck forever.
+        this.workflowDeadlineId =
+                deadlineManager.schedule(WORKFLOW_TIMEOUT, WORKFLOW_DEADLINE, this.medicalFormId);
+
         // Get all service requested
         List<ServiceRepDto> services;
         try {
             services = extractServicesOfAllPackages(event.packageIds());
             this.requestServiceSorted.addAll(services);
         } catch (ResourceNotFoundException e) {
-            // This is a business error, not a technical error
+            // BUSINESS error: a package with no services will never succeed on retry.
             log.warn("[ExamWorkFlowProcessingSaga] No services found for package IDs {}. Ending Saga.",
                     event.packageIds());
-            SagaLifecycle.end();
+            failWorkflow("NO_SERVICES_IN_PACKAGES", e.getMessage());
             return;
         }
 
@@ -185,6 +218,7 @@ public class ClinicWorkFlowProcessingSaga {
         this.stateMachine = ClinicWorkFlowProcessingStateMachine.QUEUE_ITEM_CREATED;
         debugTrace(event);
         clearCreateQueueItemDeadline();
+        this.queueItemRetryCount = 0; // each service gets a fresh attempt budget
         Long qSize = queryGateway.query(new GetQueueSizeQuery(event.queueId()), ResponseTypes.instanceOf(Long.class))
                 .join();
         wSNotifier.broadcast(event.queueId(), qSize);
@@ -276,9 +310,9 @@ public class ClinicWorkFlowProcessingSaga {
         commandGateway.send(cmd)
                 .whenComplete((result, throwable) -> {
                     if (throwable != null) {
-                        log.error("[exam-flow.ExamWorkFlowProcessingSaga] Error: {}", throwable.getMessage());
-                        log.error("[exam-flow.ExamWorkFlowProcessingSaga] Cause: {}", throwable.getCause()
-                                .getMessage());
+                        Throwable cause = throwable.getCause() != null ? throwable.getCause() : throwable;
+                        log.error("[ClinicWorkFlowProcessingSaga] {} failed: {} ({})",
+                                cmd.getClass().getSimpleName(), throwable.getMessage(), cause.toString());
                     }
                 });
     }
@@ -288,20 +322,70 @@ public class ClinicWorkFlowProcessingSaga {
         log.debug("[ExamWorkFlowProcessingSaga] Object: {}", obj.toString());
     }
 
-    @DeadlineHandler(deadlineName = "queue-item-timeout")
+    /**
+     * The queue item was not created within {@link #QUEUE_ITEM_RETRY_INTERVAL}.
+     *
+     * <p>Attempts are counted: after {@link #MAX_QUEUE_ITEM_RETRY} we give up and report failure
+     * instead of resending the command forever.
+     */
+    @DeadlineHandler(deadlineName = QUEUE_ITEM_DEADLINE)
     public void onTimeout(CreateQueueItemCommand cmd) {
-        log.warn("[ExamWorkFlowProcessingSaga] Deadline triggered for QueueItem: {}. Service: {}. RETRYING...",
-                cmd.queueItemId(), cmd.serviceId());
+        if (this.queueItemRetryCount >= MAX_QUEUE_ITEM_RETRY) {
+            log.error("[ClinicWorkFlowProcessingSaga] Gave up creating queue item {} (service {}) after {} attempts.",
+                    cmd.queueItemId(), cmd.serviceId(), this.queueItemRetryCount);
+            failWorkflow("CREATE_QUEUE_ITEM_FAILED",
+                    "Không tạo được phiếu chờ cho dịch vụ " + cmd.serviceId());
+            return;
+        }
+
+        this.queueItemRetryCount++;
+        log.warn("[ClinicWorkFlowProcessingSaga] Deadline for QueueItem {} (service {}). Retry {}/{}.",
+                cmd.queueItemId(), cmd.serviceId(), this.queueItemRetryCount, MAX_QUEUE_ITEM_RETRY);
         this.sendCmd(cmd);
         setCreateQueueItemDeadline(cmd);
     }
 
+    /** Overall workflow timeout - never let a form hang silently. */
+    @DeadlineHandler(deadlineName = WORKFLOW_DEADLINE)
+    public void onWorkflowTimeout(String medicalFormId) {
+        log.error("[ClinicWorkFlowProcessingSaga] Workflow for form {} timed out in state {}.",
+                medicalFormId, this.stateMachine);
+        failWorkflow("WORKFLOW_TIMEOUT", "Quy trình khám quá hạn ở bước " + this.stateMachine);
+    }
+
+    /**
+     * Ends the workflow in a failed state, observably.
+     *
+     * <p>Emits {@link ClinicWorkFlowFailedEvent} so projections, WebSocket and alerting all see it.
+     */
+    private void failWorkflow(String stage, String reason) {
+        this.stateMachine = ClinicWorkFlowProcessingStateMachine.FAILED;
+        clearCreateQueueItemDeadline();
+        clearWorkflowDeadline();
+
+        eventGateway.publish(ClinicWorkFlowFailedEvent.builder()
+                .medicalFormId(this.medicalFormId)
+                .patientId(this.patientId)
+                .stage(stage)
+                .reason(reason)
+                .build());
+
+        SagaLifecycle.end();
+    }
+
     private void setCreateQueueItemDeadline(Object cmd) {
-        deadlineManager.schedule(Duration.ofMinutes(5), "queue-item-timeout", cmd);
+        deadlineManager.schedule(QUEUE_ITEM_RETRY_INTERVAL, QUEUE_ITEM_DEADLINE, cmd);
     }
 
     private void clearCreateQueueItemDeadline() {
-        deadlineManager.cancelAllWithinScope("queue-item-timeout");
+        deadlineManager.cancelAllWithinScope(QUEUE_ITEM_DEADLINE);
+    }
+
+    private void clearWorkflowDeadline() {
+        if (this.workflowDeadlineId != null) {
+            deadlineManager.cancelSchedule(WORKFLOW_DEADLINE, this.workflowDeadlineId);
+            this.workflowDeadlineId = null;
+        }
     }
 
     @SagaEventHandler(associationProperty = "examinationId")
@@ -322,6 +406,7 @@ public class ClinicWorkFlowProcessingSaga {
     public void handle(MedicalFormCompletedEvent event) {
         log.info("[ClinicWorkFlowProcessingSaga] Medical form completed: {}. Ending saga.", event.medicalFormId());
         this.stateMachine = ClinicWorkFlowProcessingStateMachine.MEDICAL_FORM_COMPLETED;
+        clearWorkflowDeadline(); // do not leave an orphan deadline for an ended saga
         SagaLifecycle.end();
     }
 

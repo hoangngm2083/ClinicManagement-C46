@@ -62,6 +62,8 @@ services:
       - pgdata:/var/lib/postgresql/data
       - ./db/postgres/init/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh
       - ./db/postgres/init/init-pgvector.sql:/docker-entrypoint-initdb.d/init-pgvector.sql
+      # Quartz JobStore schema - init-db.sh applies it to each DB that hosts a saga
+      - ./db/postgres/init/init-quartz.sql:/opt/db-init/init-quartz.sql
     healthcheck:
       test: [ "CMD-SHELL", "pg_isready -U booking" ]
       interval: 10s

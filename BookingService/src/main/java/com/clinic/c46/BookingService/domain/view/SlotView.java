@@ -37,16 +37,22 @@ public class SlotView extends BaseView {
     }
 
 
+    /**
+     * Clamps instead of throwing: this is a read model, the real invariant lives in
+     * {@code SlotAggregate}. Throwing inside an {@code @EventHandler} makes the processor retry
+     * forever and freezes every projection in the group. Clamping is also replay-safe.
+     */
     public void lock() {
         if (this.remainingQuantity <= 0) {
-            throw new IllegalStateException("Remaining quantity less than 0");
+            return;
         }
         this.remainingQuantity--;
     }
 
+    /** Returns a held seat (cancel/timeout/compensation). Clamps at max, same reason as {@link #lock()}. */
     public void release() {
-        if (this.remainingQuantity >= maxQuantity) {
-            throw new IllegalStateException("Remaining quantity greater than maximum quantity");
+        if (this.remainingQuantity >= this.maxQuantity) {
+            return;
         }
         this.remainingQuantity++;
     }

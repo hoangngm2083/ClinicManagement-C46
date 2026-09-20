@@ -30,20 +30,25 @@ import org.axonframework.queryhandling.QueryGateway;
 import org.axonframework.spring.stereotype.Saga;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletionException;
 
 /**
- * Unified Saga for managing queue item lifecycle.
- * <p>
- * Handles both:
- * 1. EXAM_SERVICE: Laboratory/examination services processing
- * 2. RECEPTION_PAYMENT: Payment processing at reception desk
- * <p>
- * Type-based routing:
- * - On EXAM_SERVICE: Waits for ResultAddedEvent from examination
- * - On RECEPTION_PAYMENT: Waits for TransactionCompletedEvent from payment
- * service
+ * Lifecycle of one queue item: EXAM_SERVICE waits for {@link ResultAddedEvent},
+ * RECEPTION_PAYMENT waits for {@link TransactionCompletedEvent}.
+ *
+ * <p>Error policy - do NOT wrap the handlers in a catch-all that ends the saga:
+ * <ul>
+ *   <li><b>Transient</b> (read model lag, query bus down) -> let it propagate. The processor
+ *       retries and the DLQ catches it. Ending the saga here would strand the queue item in
+ *       {@code IN_PROGRESS}, stall the parent workflow and block the doctor.</li>
+ *   <li><b>Business</b> (unknown item type) -> may end the saga.</li>
+ *   <li><b>Side concerns</b> (WebSocket notify) -> log only, never break the saga.</li>
+ * </ul>
+ *
+ * <p>Read model lag is expected: {@code QueueItemProjector} runs on the {@code "default"} group
+ * while this saga runs on its own processor, with no ordering guarantee between them.
  */
 @Saga
 @NoArgsConstructor
@@ -71,310 +76,208 @@ public class QueueItemProcessingSaga {
     private String queueItemId;
     private QueueItemType queueItemType;
     private String invoiceId;
+    /** Service this item waits for - prevents completing the wrong item when a result arrives. */
+    private String serviceId;
 
     private QueueItemProcessingStateMachine stateMachine;
 
     /**
-     * Starts saga when QueueItemTakenEvent is triggered.
-     * Routes to appropriate flow based on queue item type.
+     * Starts when a doctor or receptionist takes the item.
+     *
+     * <p>No catch-all here: transient errors must propagate so the processor can retry.
      */
     @StartSaga
     @SagaEventHandler(associationProperty = "queueItemId")
     public void on(QueueItemTakenEvent event) {
-        try {
-            log.info(
-                    "[QueueItemProcessingSaga] START: Received QueueItemTakenEvent. "
-                            + "QueueItemId: {}, StaffId: {}, Type: {}",
-                    event.queueItemId(), event.staffId(), event.type());
+        log.info("[QueueItemProcessingSaga] START: QueueItemId: {}, StaffId: {}, Type: {}",
+                event.queueItemId(), event.staffId(), event.type());
 
-            // Store common state
-            this.queueId = event.queueId();
-            this.staffId = event.staffId();
-            this.queueItemId = event.queueItemId();
-            this.queueItemType = event.type();
+        this.queueId = event.queueId();
+        this.staffId = event.staffId();
+        this.queueItemId = event.queueItemId();
+        this.queueItemType = event.type();
 
-            // Setup saga associations
-            SagaLifecycle.associateWith("staffId", event.staffId());
-            SagaLifecycle.associateWith("queueItemId", event.queueItemId());
+        SagaLifecycle.associateWith("staffId", event.staffId());
 
-            this.stateMachine = QueueItemProcessingStateMachine.PENDING_SEND_ITEM;
+        this.stateMachine = QueueItemProcessingStateMachine.PENDING_SEND_ITEM;
 
-            // Route to appropriate handler based on type
-            if (event.type() == QueueItemType.EXAM_SERVICE) {
-                handleExamServiceFlow(event);
-            } else if (event.type() == QueueItemType.RECEPTION_PAYMENT) {
-                handleReceptionPaymentFlow(event);
-            } else {
-                log.warn("[QueueItemProcessingSaga] Unknown queue item type: {}", event.type());
-                SagaLifecycle.end();
-            }
-
-        } catch (Exception e) {
-            log.error("[QueueItemProcessingSaga.on(QueueItemTakenEvent)] EXCEPTION: {}", e.getClass()
-                    .getSimpleName());
-            log.error("[QueueItemProcessingSaga.on(QueueItemTakenEvent)] Message: {}", e.getMessage());
-            log.error("[QueueItemProcessingSaga.on(QueueItemTakenEvent)] Full stack: ", e);
-            handleException(e);
-        }
-    }
-
-    /**
-     * Handles EXAM_SERVICE flow processing
-     */
-    private void handleExamServiceFlow(QueueItemTakenEvent event) {
-        log.info("[QueueItemProcessingSaga] Processing EXAM_SERVICE flow for QueueItemId: {}", event.queueItemId());
-
-        try {
-            // Query queue item details
-            GetQueueItemResponseByIdQuery query = new GetQueueItemResponseByIdQuery(event.queueItemId());
-            Optional<QueueItemResponse> queueItemResponseOpt = queryGateway.query(query,
-                    ResponseTypes.optionalInstanceOf(QueueItemResponse.class))
-                    .join();
-
-            QueueItemResponse queueItem = require(queueItemResponseOpt, "Phiếu chờ của bệnh nhân");
-
-            // Validate exam-specific fields
-            require(queueItem.medicalForm(), "Phiếu khám của bệnh nhân");
-            require(queueItem.requestedService(), "Dịch vụ yêu cầu");
-
-            // Notify staff
-            wSNotifier.sendToUser(event.staffId(), queueItem);
-            wSNotifier.broadcast(event.queueId(), getQueueSize(event.queueId()));
-
-            // Setup associations for exam flow
-            if (queueItem.medicalForm()
-                    .get() instanceof MedicalFormWithExamDetailsDto examForm) {
-                if (examForm.examination()
-                        .isPresent()) {
-                    String examId = examForm.examination()
-                            .get()
-                            .id();
-                    SagaLifecycle.associateWith("examinationId", examId);
-                    log.info("[QueueItemProcessingSaga] Associated with examinationId: {}", examId);
-                } else {
-                    throw new ResourceNotFoundException("Thông tin lượt khám trong phiếu khám");
-                }
-            } else {
-                log.warn(
-                        "[QueueItemProcessingSaga] Medical form is not of type MedicalFormWithExamDetailsDto for EXAM_SERVICE");
-                // Fallback (though this indicates a logic error elsewhere if it happens)
-                SagaLifecycle.associateWith("examinationId", queueItem.medicalForm()
-                        .get()
-                        .id());
-            }
-
-            this.stateMachine = QueueItemProcessingStateMachine.PENDING_CREATE_RESULT;
-
-            log.info(
-                    "[QueueItemProcessingSaga] EXAM_SERVICE flow ready. "
-                            + "Waiting for ResultAddedEvent. QueueItemId: {}",
+        if (event.type() == null) {
+            // BUSINESS error: an item with no type will never succeed on retry.
+            log.error("[QueueItemProcessingSaga] Unknown queue item type for item {} - ending saga",
                     event.queueItemId());
-
-        } catch (Exception e) {
-            log.error("[QueueItemProcessingSaga.handleExamServiceFlow] Error: {}", e.getClass()
-                    .getSimpleName());
-            throw e;
+            notifyErrorSafely("Phiếu chờ không xác định được loại xử lý.");
+            SagaLifecycle.end();
+            return;
         }
+
+        // Everything below is TRANSIENT and propagates for the processor to retry.
+        QueueItemResponse queueItem = loadQueueItem(event.queueItemId());
+        this.serviceId = queueItem.requestedService()
+                .map(s -> s.serviceId())
+                .orElseThrow(() -> new ResourceNotFoundException("Dịch vụ yêu cầu"));
+
+        switch (event.type()) {
+            case EXAM_SERVICE -> associateWithExamination(queueItem);
+            case RECEPTION_PAYMENT -> associateWithInvoice(queueItem);
+        }
+
+        // Notification is a side concern: a failure here must not break the saga.
+        notifyStaffSafely(queueItem);
     }
 
     /**
-     * Handles RECEPTION_PAYMENT flow processing
+     * Reads the item from the read model. Missing rows throw on purpose: usually the projector
+     * just ran after the saga, and the next retry will see the data.
      */
-    private void handleReceptionPaymentFlow(QueueItemTakenEvent event) {
-        log.info("[QueueItemProcessingSaga] Processing RECEPTION_PAYMENT flow for QueueItemId: {}",
-                event.queueItemId());
+    private QueueItemResponse loadQueueItem(String queueItemId) {
+        Optional<QueueItemResponse> response = queryGateway.query(
+                        new GetQueueItemResponseByIdQuery(queueItemId),
+                        ResponseTypes.optionalInstanceOf(QueueItemResponse.class))
+                .join();
 
-        try {
-            // Query queue item details
-            GetQueueItemResponseByIdQuery query = new GetQueueItemResponseByIdQuery(event.queueItemId());
-            Optional<QueueItemResponse> queueItemResponseOpt = queryGateway.query(query,
-                    ResponseTypes.optionalInstanceOf(QueueItemResponse.class))
-                    .join();
+        QueueItemResponse queueItem = response.orElseThrow(() -> {
+            log.warn("[QueueItemProcessingSaga] Read model has no item {} yet - will retry", queueItemId);
+            return new ResourceNotFoundException("Phiếu chờ của bệnh nhân");
+        });
 
-            QueueItemResponse queueItem = require(queueItemResponseOpt, "Phiếu chờ thanh toán không tồn tại");
-
-            require(queueItem.medicalForm(), "Phiếu khám của bệnh nhân");
-            require(queueItem.requestedService(), "Dịch vụ yêu cầu");
-
-            // Setup associations for payment flow
-            if (queueItem.medicalForm()
-                    .get() instanceof MedicalFormWithInvoiceDetailsDto invoiceForm) {
-                if (invoiceForm.invoice()
-                        .isPresent()) {
-                    this.invoiceId = invoiceForm.invoice()
-                            .get()
-                            .invoiceId();
-                    SagaLifecycle.associateWith("invoiceId", this.invoiceId);
-                    log.info("[QueueItemProcessingSaga] Associated with invoiceId: {}", this.invoiceId);
-                } else {
-                    throw new ResourceNotFoundException("Thông tin hóa đơn không tồn tại trong phiếu khám");
-                }
-            } else {
-                log.warn(
-                        "[QueueItemProcessingSaga] Medical form is not of type MedicalFormWithInvoiceDetailsDto for RECEPTION_PAYMENT");
-                // Fallback
-                this.invoiceId = queueItem.medicalForm()
-                        .get()
-                        .id();
-                SagaLifecycle.associateWith("invoiceId", this.invoiceId);
-            }
-
-            // Notify staff
-            wSNotifier.sendToUser(event.staffId(), queueItem);
-            wSNotifier.broadcast(event.queueId(), getQueueSize(event.queueId()));
-
-            this.stateMachine = QueueItemProcessingStateMachine.WAITING_FOR_PAYMENT;
-
-            log.info(
-                    "[QueueItemProcessingSaga] RECEPTION_PAYMENT flow ready. "
-                            + "Waiting for TransactionCompletedEvent. InvoiceId: {}",
-                    this.invoiceId);
-
-        } catch (Exception e) {
-            log.error("[QueueItemProcessingSaga.handleReceptionPaymentFlow] Error: {}", e.getClass()
-                    .getSimpleName());
-            throw e;
+        if (queueItem.medicalForm().isEmpty()) {
+            throw new ResourceNotFoundException("Phiếu khám của bệnh nhân");
         }
+        return queueItem;
+    }
+
+    private void associateWithExamination(QueueItemResponse queueItem) {
+        if (queueItem.medicalForm().get() instanceof MedicalFormWithExamDetailsDto examForm) {
+            String examId = examForm.examination()
+                    .map(e -> e.id())
+                    .orElseThrow(() -> new ResourceNotFoundException("Thông tin lượt khám trong phiếu khám"));
+            SagaLifecycle.associateWith("examinationId", examId);
+            log.info("[QueueItemProcessingSaga] Associated with examinationId: {}", examId);
+        } else {
+            throw new ResourceNotFoundException("Thông tin lượt khám trong phiếu khám");
+        }
+        this.stateMachine = QueueItemProcessingStateMachine.PENDING_CREATE_RESULT;
+    }
+
+    private void associateWithInvoice(QueueItemResponse queueItem) {
+        if (queueItem.medicalForm().get() instanceof MedicalFormWithInvoiceDetailsDto invoiceForm) {
+            this.invoiceId = invoiceForm.invoice()
+                    .map(i -> i.invoiceId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Thông tin hóa đơn trong phiếu khám"));
+            SagaLifecycle.associateWith("invoiceId", this.invoiceId);
+            log.info("[QueueItemProcessingSaga] Associated with invoiceId: {}", this.invoiceId);
+        } else {
+            throw new ResourceNotFoundException("Thông tin hóa đơn trong phiếu khám");
+        }
+        this.stateMachine = QueueItemProcessingStateMachine.WAITING_FOR_PAYMENT;
     }
 
     /**
-     * Handles ResultAddedEvent (for EXAM_SERVICE flow)
+     * A result was added.
+     *
+     * <p>Only completes when the result belongs to THIS item service: one examination has many
+     * services and the saga is associated by {@code examinationId}, so a result for another
+     * service would otherwise complete the wrong item.
      */
     @SagaEventHandler(associationProperty = "examinationId")
     public void handle(ResultAddedEvent event) {
-        try {
-            log.info("[QueueItemProcessingSaga] Received ResultAddedEvent. " + "QueueItemId: {}, DoctorId: {}",
-                    this.queueItemId, event.doctorId());
-
-            // Only process if this is an EXAM_SERVICE item
-            if (this.queueItemType != QueueItemType.EXAM_SERVICE) {
-                log.warn("[QueueItemProcessingSaga] Ignoring ResultAddedEvent for non-EXAM_SERVICE item. " + "Type: {}",
-                        this.queueItemType);
-                return;
-            }
-
-            this.stateMachine = QueueItemProcessingStateMachine.RESULT_CREATED;
-
-            // Complete the queue item
-            CompleteQueueItemCommand cmd = new CompleteQueueItemCommand(queueItemId, staffId);
-            commandGateway.send(cmd)
-                    .whenComplete((result, throwable) -> {
-                        if (throwable != null) {
-                            Throwable actual = throwable;
-
-                            // Unwrap CompletionException
-                            if (actual instanceof CompletionException && actual.getCause() != null) {
-                                actual = actual.getCause();
-                            }
-                            // Unwrap CommandExecutionException
-                            if (actual instanceof CommandExecutionException && actual.getCause() != null) {
-                                actual = actual.getCause();
-                            }
-
-                            if (actual instanceof IllegalStateException) {
-                                log.warn("[QueueItemProcessingSaga] IllegalStateException: {}", actual.getMessage());
-                                return;
-                            }
-
-                            log.error("[QueueItemProcessingSaga] Error completing queue item: {}", actual.getMessage());
-                        } else {
-                            log.info(
-                                    "[QueueItemProcessingSaga] Queue item completed successfully. " + "QueueItemId: {}",
-                                    queueItemId);
-                        }
-                    });
-
-        } catch (Exception e) {
-            log.error("[QueueItemProcessingSaga.handle(ResultAddedEvent)] EXCEPTION: {}", e.getMessage(), e);
-            handleException(e);
+        if (this.queueItemType != QueueItemType.EXAM_SERVICE) {
+            log.warn("[QueueItemProcessingSaga] Ignoring ResultAddedEvent for item of type {}", this.queueItemType);
+            return;
         }
+        if (!Objects.equals(this.serviceId, event.serviceId())) {
+            log.info("[QueueItemProcessingSaga] Ignoring result for service {} - item {} waits for service {}",
+                    event.serviceId(), this.queueItemId, this.serviceId);
+            return;
+        }
+
+        log.info("[QueueItemProcessingSaga] ResultAddedEvent matched. QueueItemId: {}, DoctorId: {}",
+                this.queueItemId, event.doctorId());
+        this.stateMachine = QueueItemProcessingStateMachine.RESULT_CREATED;
+
+        completeQueueItem();
     }
 
-    /**
-     * Handles TransactionCompletedEvent (for RECEPTION_PAYMENT flow)
-     */
     @SagaEventHandler(associationProperty = "invoiceId")
     public void handle(TransactionCompletedEvent event) {
-        try {
-            log.info(
-                    "[QueueItemProcessingSaga] Received TransactionCompletedEvent. "
-                            + "InvoiceId: {}, TransactionId: {}",
-                    event.invoiceId(), event.transactionId());
-
-            // Only process if this is a RECEPTION_PAYMENT item
-            if (this.queueItemType != QueueItemType.RECEPTION_PAYMENT) {
-                log.warn(
-                        "[QueueItemProcessingSaga] Ignoring TransactionCompletedEvent for non-RECEPTION_PAYMENT item. "
-                                + "Type: {}",
-                        this.queueItemType);
-                return;
-            }
-
-            this.stateMachine = QueueItemProcessingStateMachine.PAYMENT_COMPLETED;
-
-            // Complete the queue item
-            CompleteQueueItemCommand cmd = new CompleteQueueItemCommand(queueItemId, staffId);
-            commandGateway.send(cmd)
-                    .whenComplete((result, throwable) -> {
-                        if (throwable != null) {
-                            log.error("[QueueItemProcessingSaga] Error completing queue item after payment: {}",
-                                    throwable.getMessage());
-                        } else {
-                            log.info(
-                                    "[QueueItemProcessingSaga] Queue item completed after payment. "
-                                            + "QueueItemId: {}",
-                                    queueItemId);
-                        }
-                    });
-
-        } catch (Exception e) {
-            log.error("[QueueItemProcessingSaga.handle(TransactionCompletedEvent)] EXCEPTION: {}", e.getMessage(), e);
-            handleException(e);
+        if (this.queueItemType != QueueItemType.RECEPTION_PAYMENT) {
+            log.warn("[QueueItemProcessingSaga] Ignoring TransactionCompletedEvent for item of type {}",
+                    this.queueItemType);
+            return;
         }
+
+        log.info("[QueueItemProcessingSaga] TransactionCompletedEvent. InvoiceId: {}, TransactionId: {}",
+                event.invoiceId(), event.transactionId());
+        this.stateMachine = QueueItemProcessingStateMachine.PAYMENT_COMPLETED;
+
+        completeQueueItem();
     }
 
-    /**
-     * Ends saga when QueueItemCompletedEvent is triggered
-     */
+    private void completeQueueItem() {
+        commandGateway.send(new CompleteQueueItemCommand(queueItemId, staffId))
+                .whenComplete((result, throwable) -> {
+                    if (throwable == null) {
+                        log.info("[QueueItemProcessingSaga] Queue item completed. QueueItemId: {}", queueItemId);
+                        return;
+                    }
+                    Throwable actual = unwrap(throwable);
+                    if (actual instanceof IllegalStateException) {
+                        // Item not taken yet / already completed - not a system error.
+                        log.warn("[QueueItemProcessingSaga] IllegalStateException: {}", actual.getMessage());
+                        return;
+                    }
+                    log.error("[QueueItemProcessingSaga] Error completing queue item {}: {}",
+                            queueItemId, actual.getMessage());
+                });
+    }
+
+    private static Throwable unwrap(Throwable throwable) {
+        Throwable actual = throwable;
+        if (actual instanceof CompletionException && actual.getCause() != null) {
+            actual = actual.getCause();
+        }
+        if (actual instanceof CommandExecutionException && actual.getCause() != null) {
+            actual = actual.getCause();
+        }
+        return actual;
+    }
+
     @EndSaga
     @SagaEventHandler(associationProperty = "queueItemId")
     public void handle(QueueItemCompletedEvent event) {
-        log.info("[QueueItemProcessingSaga] Received QueueItemCompletedEvent. QueueItemId: {}", event.queueItemId());
+        log.info("[QueueItemProcessingSaga] QueueItemCompletedEvent. QueueItemId: {}", event.queueItemId());
         this.stateMachine = QueueItemProcessingStateMachine.COMPLETED;
     }
 
-    private <T> T require(Optional<T> opt, String message) {
-        return opt.orElseThrow(() -> new ResourceNotFoundException(message));
+    /** Notifies the doctor - a side concern, never breaks the saga. */
+    private void notifyStaffSafely(QueueItemResponse queueItem) {
+        try {
+            wSNotifier.sendToUser(this.staffId, queueItem);
+            wSNotifier.broadcast(this.queueId, queueSize(this.queueId));
+        } catch (Exception e) {
+            log.warn("[QueueItemProcessingSaga] Could not send WebSocket notification to {}: {}",
+                    this.staffId, e.getMessage());
+        }
     }
 
-    private Long getQueueSize(String queueId) {
+    private void notifyErrorSafely(String message) {
+        if (this.staffId == null) {
+            return;
+        }
         try {
-            log.debug("[QueueItemProcessingSaga] Getting queue size for queueId={}", queueId);
-            Long size = queryGateway.query(new GetQueueSizeQuery(queueId), ResponseTypes.instanceOf(Long.class))
-                    .join();
-            log.debug("[QueueItemProcessingSaga] Queue size: {} for queueId={}", size, queueId);
-            return size;
+            wSNotifier.notifyErrorToUser(this.staffId, message);
         } catch (Exception e) {
-            log.warn("[QueueItemProcessingSaga] Error getting queue size: {}", e.getMessage());
+            log.warn("[QueueItemProcessingSaga] Could not send error notification: {}", e.getMessage());
+        }
+    }
+
+    private Long queueSize(String queueId) {
+        try {
+            return queryGateway.query(new GetQueueSizeQuery(queueId), ResponseTypes.instanceOf(Long.class))
+                    .join();
+        } catch (Exception e) {
+            log.warn("[QueueItemProcessingSaga] Could not read queue size: {}", e.getMessage());
             return 0L;
         }
-    }
-
-    private void handleException(Throwable throwable) {
-        log.warn("[QueueItemProcessingSaga] Exception in state {}: {}", this.stateMachine, throwable.getMessage());
-        log.warn("[QueueItemProcessingSaga] Exception class: {}", throwable.getClass()
-                .getName());
-
-        if (this.staffId != null) {
-            try {
-                String errorMessage = String.format("Lỗi xử lý phiếu: %s", throwable.getMessage());
-                wSNotifier.notifyErrorToUser(this.staffId, errorMessage);
-            } catch (Exception e) {
-                log.error("[QueueItemProcessingSaga] Error notifying user: {}", e.getMessage());
-            }
-        }
-
-        log.info("[QueueItemProcessingSaga] Ending saga due to exception");
-        SagaLifecycle.end();
     }
 }
