@@ -65,8 +65,8 @@ public class StaffController {
             @RequestParam(required = false) String keyword, @RequestParam(required = false) Integer role,
             @RequestParam(required = false) String departmentId, @RequestParam(required = false) String sortBy,
             @RequestParam(required = false, defaultValue = "ASC") String sort,
-            @RequestParam(required = false, defaultValue = "1") Integer page,
-            @RequestParam(required = false, defaultValue = "0") Integer size) {
+            @RequestParam(required = false, defaultValue = "1") @Min(value = 1, message = "Page must be at least 1") Integer page,
+            @RequestParam(required = false, defaultValue = "0") @Min(value = 0, message = "Size must be non-negative") Integer size) {
         GetAllStaffQuery query = GetAllStaffQuery.builder()
                 .keyword(keyword)
                 .role(role)

@@ -6,8 +6,12 @@ import java.util.Set;
 
 @Data
 public class UpdateMedicalPackageInfoRequest {
+    @jakarta.validation.constraints.NotBlank(message = "Name cannot be empty")
     private String name;
+    
     private String description;
+    
     private String image;
+    
     private Set<String> serviceIds;
 }

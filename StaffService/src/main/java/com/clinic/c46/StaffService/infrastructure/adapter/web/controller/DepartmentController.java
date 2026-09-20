@@ -10,6 +10,7 @@ import com.clinic.c46.StaffService.domain.command.DeleteDepartmentCommand;
 import com.clinic.c46.StaffService.domain.query.GetAllDepartmentsQuery;
 import com.clinic.c46.StaffService.domain.query.GetDepartmentByIdQuery;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import org.axonframework.messaging.responsetypes.ResponseTypes;
 import org.axonframework.queryhandling.QueryGateway;
@@ -31,8 +32,8 @@ public class DepartmentController {
     private final QueryGateway queryGateway;
 
     @GetMapping
-    public ResponseEntity<DepartmentsPagedDTO> getAll(@RequestParam(value = "page", defaultValue = "1") int page,
-            @RequestParam(value = "size", defaultValue = "0") int size,
+    public ResponseEntity<DepartmentsPagedDTO> getAll(@RequestParam(value = "page", defaultValue = "1") @Min(value = 1, message = "Page must be at least 1") int page,
+            @RequestParam(value = "size", defaultValue = "0") @Min(value = 0, message = "Size must be non-negative") int size,
             @RequestParam(value = "keyword", required = false) String keyword) {
 
         GetAllDepartmentsQuery query = GetAllDepartmentsQuery.builder()

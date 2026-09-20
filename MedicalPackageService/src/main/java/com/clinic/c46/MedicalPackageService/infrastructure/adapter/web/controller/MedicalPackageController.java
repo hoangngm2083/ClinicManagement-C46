@@ -18,6 +18,8 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import org.springframework.validation.annotation.Validated;
 import lombok.RequiredArgsConstructor;
 import org.axonframework.messaging.responsetypes.ResponseTypes;
 import org.axonframework.queryhandling.QueryGateway;
@@ -31,6 +33,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/medical-package")
 @RequiredArgsConstructor
+@Validated
 public class MedicalPackageController {
 
     private final QueryGateway queryGateway;
@@ -39,8 +42,8 @@ public class MedicalPackageController {
 
     @GetMapping
     public ResponseEntity<MedicalPackagesPagedDto> getMedicalPackages(
-            @RequestParam(value = "page", defaultValue = "1") int page,
-            @RequestParam(value = "size", defaultValue = "10") int size,
+            @RequestParam(value = "page", defaultValue = "1") @Min(value = 1, message = "Page must be at least 1") int page,
+            @RequestParam(value = "size", defaultValue = "10") @Min(value = 1, message = "Size must be at least 1") int size,
             @RequestParam(value = "keyword", required = false) String keyword,
             @Parameter(
                     in = ParameterIn.QUERY,
@@ -94,7 +97,7 @@ public class MedicalPackageController {
 
     @PostMapping
     public ResponseEntity<Map<String, String>> createMedicalPackage(
-            @RequestBody CreateMedicalPackageRequest bodyRequest) {
+            @RequestBody @Valid CreateMedicalPackageRequest bodyRequest) {
         String medicalPackageId = UUID.randomUUID()
                 .toString();
         CreateMedicalPackageCommand cmd = CreateMedicalPackageCommand.builder()
@@ -129,7 +132,7 @@ public class MedicalPackageController {
     @PutMapping("/{id}")
     public ResponseEntity<Void> updateMedicalPackageInfo(
             @PathVariable String id,
-            @RequestBody UpdateMedicalPackageInfoRequest request) {
+            @RequestBody @Valid UpdateMedicalPackageInfoRequest request) {
 
         UpdateMedicalPackageInfoCommand infoCmd = UpdateMedicalPackageInfoCommand.builder()
                 .medicalPackageId(id)
@@ -146,11 +149,7 @@ public class MedicalPackageController {
     @PatchMapping("/{id}")
     public ResponseEntity<Void> updateMedicalPackagePrice(
             @PathVariable String id,
-            @RequestBody UpdateMedicalPackagePriceRequest request) {
-
-        if (request.getPrice() == null) {
-            throw new IllegalArgumentException("Price is required");
-        }
+            @RequestBody @Valid UpdateMedicalPackagePriceRequest request) {
 
         UpdateMedicalPackagePriceCommand priceCmd = UpdateMedicalPackagePriceCommand.builder()
                 .medicalPackageId(id)

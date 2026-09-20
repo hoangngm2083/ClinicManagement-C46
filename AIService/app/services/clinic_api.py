@@ -205,9 +205,6 @@ class ClinicAPIService:
             List of recommended packages with clinical reasoning
         """
         try:
-            # Get available packages
-            packages = await self.get_medical_packages()
-
             # Initialize medical analyzer (could be cached in production)
             analyzer = MedicalSymptomAnalyzer()
 
@@ -217,6 +214,32 @@ class ClinicAPIService:
             logger.info(f"Symptom analysis - Category: {analysis.primary_category.value}, "
                        f"Urgency: {analysis.urgency_level.value}, "
                        f"Confidence: {analysis.confidence_score:.2f}")
+
+            # Extract keywords from symptom analysis for targeted search
+            keywords = analyzer._get_category_keywords(analysis.primary_category)
+            
+            # Try to find packages using keyword search first
+            packages = []
+            for keyword in keywords[:3]:  # Try top 3 keywords
+                keyword_packages = await self.get_medical_packages(keyword=keyword)
+                if keyword_packages:
+                    packages.extend(keyword_packages)
+                    logger.info(f"Found {len(keyword_packages)} packages with keyword '{keyword}'")
+            
+            # Remove duplicates while preserving order
+            seen_ids = set()
+            unique_packages = []
+            for pkg in packages:
+                pkg_id = pkg.get('id')
+                if pkg_id and pkg_id not in seen_ids:
+                    seen_ids.add(pkg_id)
+                    unique_packages.append(pkg)
+            packages = unique_packages
+
+            # If no packages found with keywords, fallback to all packages
+            if not packages:
+                logger.info("No packages found with keywords, fetching all packages")
+                packages = await self.get_medical_packages()
 
             # Get clinically-informed recommendations
             medical_recommendations = analyzer.recommend_medical_packages(analysis, packages)

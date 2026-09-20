@@ -12,6 +12,7 @@ import com.clinic.c46.MedicalPackageService.domain.query.GetMedicalServiceByIdQu
 import com.clinic.c46.MedicalPackageService.infrastructure.adapter.web.dto.CreateMedicalServiceRequest;
 import com.clinic.c46.MedicalPackageService.infrastructure.adapter.web.dto.UpdateMedicalServiceRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import org.axonframework.messaging.responsetypes.ResponseTypes;
 import org.axonframework.queryhandling.QueryGateway;
@@ -34,7 +35,7 @@ public class MedicalServiceController {
 
     @GetMapping
     public ResponseEntity<MedicalServicesPagedDto> getMedicalServices(
-            @RequestParam(value = "page", defaultValue = "1") int page,
+            @RequestParam(value = "page", defaultValue = "1") @Min(value = 1, message = "Page must be at least 1") int page,
             @RequestParam(value = "keyword", required = false) String keyword,
             @RequestParam(value = "medicalPackageId", required = false) String medicalPackageId) {
 
@@ -106,7 +107,7 @@ public class MedicalServiceController {
 
     @PutMapping("/{id}")
     public ResponseEntity<Void> updateMedicalService(@PathVariable String id,
-            @RequestBody UpdateMedicalServiceRequest request) {
+            @RequestBody @Valid UpdateMedicalServiceRequest request) {
 
         UpdateMedicalServiceInfoCommand cmd = UpdateMedicalServiceInfoCommand.builder()
                 .medicalServiceId(id)

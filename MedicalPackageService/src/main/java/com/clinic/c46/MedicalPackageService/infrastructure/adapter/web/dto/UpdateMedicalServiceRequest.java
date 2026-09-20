@@ -5,6 +5,7 @@ import lombok.Data;
 
 @Data
 public class UpdateMedicalServiceRequest {
+    @jakarta.validation.constraints.NotBlank(message = "Name cannot be empty")
     private String name;
     private String description;
     private String departmentId;

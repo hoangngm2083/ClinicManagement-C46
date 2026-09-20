@@ -133,6 +133,7 @@ class MedicalSymptomAnalyzer:
             # Gastrointestinal symptoms
             'gastrointestinal': {
                 'patterns': [
+                    r'đau dạ dày|đau bụng',
                     r'đau bụng dữ dội|đau quặn bụng',
                     r'nôn ra máu|nôn ra thức ăn cũ',
                     r'tiêu chảy ra máu|phân đen',

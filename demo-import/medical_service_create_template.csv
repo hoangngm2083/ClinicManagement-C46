@@ -1,0 +1,3 @@
+id,name,processingPriority,description,departmentId,formTemplate
+,Demo Service Import 1,1,Service Description 1,{{DEPARTMENT_ID}},
+,Demo Service Import 2,2,Service Description 2,{{DEPARTMENT_ID}},
