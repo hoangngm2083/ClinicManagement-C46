@@ -1,0 +1,124 @@
+# Dev override: JDK + Maven image, source mounted from the host, remote debug and every port published.
+#
+#   docker compose --env-file infrastructure/env/.env \
+#     -f infrastructure/docker/docker-compose.yml -f infrastructure/docker/docker-compose.dev.yml up
+#
+# Each app first installs the library modules it depends on, then runs `spring-boot:run` (running it with -am
+# would also try to start the libraries). Rebuild classes from the IDE: Spring DevTools polls target/classes
+# (see application-dev.properties) and restarts the app. Needs Docker Compose >= 2.24 for `!reset`.
+#
+# Debug ports (attach a "Remote JVM Debug" configuration to localhost:<port>):
+#   identity 5005, booking 5006, clinical 5007, platform 5008, gateway 5009
+
+x-dev-app: &dev-app
+  image: maven:3.9-eclipse-temurin-21
+  working_dir: /workspace
+  volumes:
+    - ../..:/workspace
+    - m2-cache:/root/.m2
+
+services:
+
+  postgres:
+    ports:
+      - "5432:5432"
+
+  redis:
+    ports:
+      - "6379:6379"
+
+  axon-server:
+    ports:
+      - "8024:8024"
+      - "8124:8124"
+
+  identity-service:
+    <<: *dev-app
+    build: !reset null
+    command: >
+      sh -c "mvn -B -q -DskipTests -pl identity-service -am install &&
+             mvn -B -pl identity-service spring-boot:run
+             -Dspring-boot.run.jvmArguments='-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005'"
+    ports:
+      - "8081:8081"
+      - "5005:5005"
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    healthcheck:
+      start_period: 300s
+
+  booking-service:
+    <<: *dev-app
+    build: !reset null
+    command: >
+      sh -c "mvn -B -q -DskipTests -pl booking-service -am install &&
+             mvn -B -pl booking-service spring-boot:run
+             -Dspring-boot.run.jvmArguments='-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5006'"
+    ports:
+      - "8086:8086"
+      - "5006:5006"
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    healthcheck:
+      start_period: 300s
+
+  clinical-service:
+    <<: *dev-app
+    build: !reset null
+    command: >
+      sh -c "mvn -B -q -DskipTests -pl clinical-service -am install &&
+             mvn -B -pl clinical-service spring-boot:run
+             -Dspring-boot.run.jvmArguments='-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5007'"
+    ports:
+      - "9093:9093"
+      - "5007:5007"
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    healthcheck:
+      start_period: 300s
+
+  platform-service:
+    <<: *dev-app
+    build: !reset null
+    command: >
+      sh -c "mvn -B -q -DskipTests -pl platform-service -am install &&
+             mvn -B -pl platform-service spring-boot:run
+             -Dspring-boot.run.jvmArguments='-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5008'"
+    ports:
+      - "8084:8084"
+      - "5008:5008"
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+    healthcheck:
+      start_period: 300s
+
+  api-gateway:
+    <<: *dev-app
+    build: !reset null
+    command: >
+      sh -c "mvn -B -q -DskipTests -pl api-gateway -am install &&
+             mvn -B -pl api-gateway spring-boot:run
+             -Dspring-boot.run.jvmArguments='-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5009'"
+    ports:
+      - "8080:8080"
+      - "5009:5009"
+    healthcheck:
+      start_period: 300s
+
+  ai-service:
+    ports:
+      - "8000:8000"
+
+  python-server:
+    image: python:3.11-alpine
+    working_dir: /app
+    volumes:
+      - ../html:/app
+    command: python -m http.server 9999
+    ports:
+      - "9999:9999"
+    networks:
+      - c46-net
+
+volumes:
+  m2-cache:

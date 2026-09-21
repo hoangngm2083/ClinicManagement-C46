@@ -1,0 +1,10 @@
+**/target
+**/bin
+**/.git
+**/logs
+.env*
+AIService/venv
+AIService/.venv
+# compose files, env files, TLS certs, db data and demo assets: none are needed to build a service image
+infrastructure
+docs

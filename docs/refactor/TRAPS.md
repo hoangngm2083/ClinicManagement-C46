@@ -83,7 +83,7 @@ nên bước 1 không vướng. Giữ mục này cho bước 2–3 và cho mọi
 in-flight, nếu không thì ngừng nhận booking mới, chờ deadline 10 phút, rồi deploy.
 
 **B6. 🔴 Deadline dùng Quartz JDBC với `spring.quartz.jdbc.initialize-schema=never`.**
-DB mới **không có bảng `QRTZ_*`** ⇒ service crash lúc khởi động. Phải chạy `db/postgres/init/init-quartz.sql`
+DB mới **không có bảng `QRTZ_*`** ⇒ service crash lúc khởi động. Phải chạy `infrastructure/db/postgres/init/init-quartz.sql`
 cho mọi DB mới có saga/deadline: `identity_db`, `booking_db`, `clinical_db`, `platform_db`.
 Hiện `init-db.sh` chỉ áp cho `booking_db`, `auth_db`, `examination_flow_db` — nhớ cập nhật danh sách.
 
@@ -156,7 +156,7 @@ Bắt buộc có test `@SpringBootTest` assert các property trên ở mỗi ser
 - Examination 9094 / ExamFlow 9093 → clinical dùng **9093**
 - Notification 8081 / File 8084 → platform dùng **8084**
 
-Port cũ biến mất ⇒ sửa gateway (3 file properties) + compose + `nginx/`.
+Port cũ biến mất ⇒ sửa gateway (3 file properties) + compose + `infrastructure/nginx/`.
 
 **C7. Gateway có 3 file properties** (`application.properties`, `application-docker.properties`,
 `application-local.properties`) lặp route. Sửa thiếu một file ⇒ local chạy được, docker gãy (hoặc ngược lại).
@@ -189,7 +189,7 @@ build:
 ```
 
 **D2. `.dockerignore` ở repo root là bắt buộc** khi context = root: loại `**/target`, `**/bin`,
-`AIService/venv`, `AIService/.venv`, `.git`, `.env*`, `logs`, `db/postgres/data`, `db/redis/data`.
+`AIService/venv`, `AIService/.venv`, `.git`, `.env*`, `logs`, `infrastructure`.
 Không có nó, mỗi lần build gửi hàng trăm MB vào daemon.
 
 **D3. 🔴 `JAVA_OPTS` trong compose hiện đang bị bỏ qua.** `ENTRYPOINT ["java","-jar","/app.jar"]` (exec form)
@@ -206,7 +206,7 @@ Rà lại giá trị heap cho từng service trước khi bật.
 Đổi sang image Debian (`21-jre`) thì **không có** `wget`/`curl` ⇒ healthcheck fail im lặng ⇒
 `depends_on: condition: service_healthy` treo vô hạn.
 
-**D5. Non-root user + thư mục ghi.** Logback ghi `logs/` (compose đang bind mount `./logs`). Với `USER app`
+**D5. Non-root user + thư mục ghi.** Logback ghi `logs/` (compose đang bind mount `infrastructure/logs`). Với `USER app`
 phải `chown` trong image và chú ý quyền trên bind mount ở EC2 Linux.
 
 **D6. Dev compose cần JDK image + cache `.m2`.** `mvn spring-boot:run` không chạy trên image JRE.
@@ -224,8 +224,8 @@ Mount named volume `m2-cache:/root/.m2`, nếu không mỗi lần khởi động
 **D10. `container_name` cố định chặn scale; `version: "3.9"` đã bị Compose v2 bỏ qua.** Gỡ khi refactor.
 
 **D11. 🔴 Đổi tên service trong compose = đổi DNS nội bộ.** Phải sửa đồng bộ: compose (3 file),
-gateway properties (3 file), `nginx/`, `AIService/app/config/settings.py` (`clinic_api_base_url`),
-`.env.prod.example`, `ec2.push.sh`. Sót một chỗ ⇒ 502 ở đúng một luồng.
+gateway properties (3 file), `infrastructure/nginx/`, `AIService/app/config/settings.py` (`clinic_api_base_url`),
+`infrastructure/env/.env.prod.example`, `infrastructure/deploy/ec2.push.sh`. Sót một chỗ ⇒ 502 ở đúng một luồng.
 
 **D12. `.env` được nạp qua `env_file` chỉ ở vài service** (ví dụ file-service). Khi gộp service, tập biến môi
 trường phải là **hợp** của các service cũ: AWS\_\*, MAIL\_\*, VNP\_\*, JWT\_SECRET, PUBLIC\_BASE\_URL.

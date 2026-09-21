@@ -27,6 +27,8 @@ pip-delete-this-directory.txt
 venv/
 ENV/
 env/
+# Not a virtualenv: keeps the tracked .env templates addable (the real .env* files stay ignored above)
+!infrastructure/env/
 .venv
 
 # Logs
@@ -54,12 +56,12 @@ out/
 bin/
 
 # Database data
-db/postgres/data/
-db/postgres/data/**
-db/axon/data/
-db/axon/data/**
-db/redis/data/
-db/redis/data/**
+infrastructure/db/postgres/data/
+infrastructure/db/postgres/data/**
+infrastructure/db/axon/data/
+infrastructure/db/axon/data/**
+infrastructure/db/redis/data/
+infrastructure/db/redis/data/**
 
 
 # Temporary files
@@ -73,5 +75,6 @@ db/redis/data/**
 *.pem
 ec2.push.sh
 deploy.sh
-nginx/ssl
-nginx/ssl/**
+infrastructure/nginx/ssl
+infrastructure/nginx/ssl/**
+*.iml

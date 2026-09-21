@@ -1,0 +1,28 @@
+services:
+  mailpit:
+    image: axllent/mailpit
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    ports:
+      - "8025:8025"
+    networks:
+      - c46-net
+  platform-service:
+    environment:
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
+      MAIL_USERNAME: test
+      MAIL_PASSWORD: test
+    depends_on:
+      mailpit:
+        condition: service_started
+  api-gateway:
+    ports:
+      - "8080:8080"
+  clinical-service:
+    ports:
+      - "9093:9093"
+  booking-service:
+    ports:
+      - "8086:8086"

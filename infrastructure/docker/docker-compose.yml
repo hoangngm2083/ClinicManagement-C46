@@ -1,0 +1,288 @@
+# Clinic Management System - base compose: infrastructure + 4 services + gateway (+ AI service).
+#
+# Run from the repository root. Relative paths in the compose files resolve from this directory, and the env file
+# has to be passed explicitly because compose only auto-loads a `.env` sitting next to the compose file.
+#
+#   Dev  : docker compose --env-file infrastructure/env/.env \
+#            -f infrastructure/docker/docker-compose.yml -f infrastructure/docker/docker-compose.dev.yml up
+#   Prod : docker compose --env-file infrastructure/env/.env.prod \
+#            -f infrastructure/docker/docker-compose.yml -f infrastructure/docker/docker-compose.prod.yml up -d --build
+#
+# This file publishes no host ports; the dev override opens them, the prod override goes through nginx only.
+# Service DNS names (identity-service, booking-service, clinical-service, platform-service, api-gateway)
+# are referenced by the gateway routes and nginx - rename them in all places together.
+
+# Pinned: volume, network and container names derive from the project name, which would otherwise be this
+# directory's name and change with wherever the repository is cloned. Override with -p / COMPOSE_PROJECT_NAME.
+name: be
+
+x-app: &app
+  restart: unless-stopped
+  networks:
+    - c46-net
+  depends_on: &app-depends-on
+    postgres:
+      condition: service_healthy
+    axon-server:
+      condition: service_healthy
+
+x-app-env: &app-env
+  TZ: Asia/Ho_Chi_Minh
+  AXON_AXONSERVER_SERVERS: axon-server
+  SPRING_DATASOURCE_USERNAME: ${DB_USER:-booking}
+  SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-booking}
+
+x-app-healthcheck: &app-healthcheck
+  interval: 20s
+  timeout: 10s
+  retries: 10
+  start_period: 90s
+
+services:
+
+  redis:
+    build: ../db/redis
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data
+      - ../db/redis/config/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    networks:
+      - c46-net
+
+  postgres:
+    image: pgvector/pgvector:pg15
+    restart: unless-stopped
+    command:
+      - "postgres"
+      - "-c"
+      - "max_connections=300"
+      - "-c"
+      - "shared_buffers=256MB"
+      - "-c"
+      - "effective_cache_size=1GB"
+      - "-c"
+      - "maintenance_work_mem=64MB"
+      - "-c"
+      - "checkpoint_completion_target=0.9"
+      - "-c"
+      - "wal_buffers=16MB"
+      - "-c"
+      - "default_statistics_target=100"
+      - "-c"
+      - "random_page_cost=1.1"
+      - "-c"
+      - "effective_io_concurrency=200"
+      - "-c"
+      - "work_mem=2MB"
+      - "-c"
+      - "min_wal_size=1GB"
+      - "-c"
+      - "max_wal_size=4GB"
+    environment:
+      POSTGRES_USER: ${DB_USER:-booking}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-booking}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../db/postgres/init/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh
+      - ../db/postgres/init/init-pgvector.sql:/docker-entrypoint-initdb.d/init-pgvector.sql
+      # Quartz JobStore schema - init-db.sh applies it to every service database
+      - ../db/postgres/init/init-quartz.sql:/opt/db-init/init-quartz.sql
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${DB_USER:-booking}" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - c46-net
+
+  axon-server:
+    image: axoniq/axonserver:2024.1.1
+    restart: unless-stopped
+    environment:
+      AXONIQ_AXONSERVER_CONTEXTS: default
+      AXONIQ_AXONSERVER_AUTOCLUSTER_FIRST: axonserver
+      AXONIQ_AXONSERVER_AUTOCLUSTER_CONTEXTS: default
+      AXONIQ_AXONSERVER_DEVMODE_ENABLED: "true"
+      AXONIQ_AXONSERVER_NAME: axonserver
+      AXONIQ_AXONSERVER_HOSTNAME: axonserver
+    volumes:
+      - axon-data:/axonserver/data
+      - axon-events:/axonserver/events
+      - axon-config:/axonserver/config
+    healthcheck:
+      test: [ "CMD", "wget", "--spider", "http://localhost:8024" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - c46-net
+
+  identity-service:
+    <<: *app
+    build:
+      context: ../..
+      dockerfile: identity-service/Dockerfile
+    environment:
+      <<: *app-env
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/identity_db
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:3000}
+      JWT_SECRET:
+      JAVA_OPTS: -Xmx768m -Xms256m
+    healthcheck:
+      <<: *app-healthcheck
+      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:8081/actuator/health" ]
+
+  booking-service:
+    <<: *app
+    build:
+      context: ../..
+      dockerfile: booking-service/Dockerfile
+    environment:
+      <<: *app-env
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/booking_db
+      VNP_TMN_CODE: ${VNP_TMN_CODE:-}
+      VNP_SECRET_KEY: ${VNP_SECRET_KEY:-}
+      VNP_PAY_URL: ${VNP_PAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      VNP_RETURN_URL: ${VNP_RETURN_URL:-http://localhost:3000/receptionist/billing/payment-result}
+      VNP_API_URL: ${VNP_API_URL:-https://sandbox.vnpayment.vn/merchant_webapi/api/transaction}
+      VNP_EXPIRE_MINUTES: ${VNP_EXPIRE_MINUTES:-15}
+      JAVA_OPTS: -Xmx1g -Xms384m
+    healthcheck:
+      <<: *app-healthcheck
+      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:8086/actuator/health" ]
+
+  clinical-service:
+    <<: *app
+    build:
+      context: ../..
+      dockerfile: clinical-service/Dockerfile
+    depends_on:
+      <<: *app-depends-on
+      redis:
+        condition: service_healthy
+    environment:
+      <<: *app-env
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/clinical_db
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: "6379"
+      JWT_SECRET:
+      JAVA_OPTS: -Xmx768m -Xms256m
+    healthcheck:
+      <<: *app-healthcheck
+      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:9093/actuator/health" ]
+
+  platform-service:
+    <<: *app
+    build:
+      context: ../..
+      dockerfile: platform-service/Dockerfile
+    env_file:
+      - path: ../env/.env
+        required: false
+    environment:
+      <<: *app-env
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/platform_db
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:3000}
+      MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      AWS_ACCESS_KEY: ${AWS_ACCESS_KEY:-}
+      AWS_SECRET_KEY: ${AWS_SECRET_KEY:-}
+      AWS_REGION: ${AWS_REGION:-ap-southeast-1}
+      AWS_BUCKET_NAME: ${AWS_BUCKET_NAME:-}
+      AWS_CLOUD_FRONT_URL: ${AWS_CLOUD_FRONT_URL:-}
+      JAVA_OPTS: -Xmx768m -Xms256m
+    healthcheck:
+      <<: *app-healthcheck
+      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:8084/actuator/health" ]
+
+  api-gateway:
+    build:
+      context: ../..
+      dockerfile: api-gateway/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      identity-service:
+        condition: service_healthy
+      booking-service:
+        condition: service_healthy
+      clinical-service:
+        condition: service_healthy
+      platform-service:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      TZ: Asia/Ho_Chi_Minh
+      JWT_SECRET:
+      JAVA_OPTS: -Xmx512m -Xms256m
+    healthcheck:
+      test: [ "CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:8080/actuator/health" ]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    networks:
+      - c46-net
+
+  ai-service:
+    build: ../../AIService
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api-gateway:
+        condition: service_healthy
+    environment:
+      CLINIC_API_BASE_URL: http://api-gateway:8080
+      AI_SERVICE_PORT: "8000"
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: vector_db
+      POSTGRES_USER: ${DB_USER:-booking}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-booking}
+      POSTGRES_SSL_MODE: disable
+      VECTOR_DIMENSION: "1536"
+      VECTOR_SIMILARITY_METRIC: cosine
+      VECTOR_TABLE_NAME: vector_embeddings
+      VECTOR_INDEX_TYPE: ivfflat
+      SYNC_DOCTORS_INTERVAL_MINUTES: "15"
+      SYNC_SLOTS_INTERVAL_MINUTES: "5"
+      SYNC_PACKAGES_INTERVAL_MINUTES: "30"
+      MEMORY_MAX_TOKENS: "2000"
+      MEMORY_WINDOW_SIZE: "10"
+      LANGGRAPH_AGENT_TYPE: ReAct
+      LANGGRAPH_MAX_ITERATIONS: "5"
+      LANGGRAPH_RECURSION_LIMIT: "50"
+      RETRY_MAX_ATTEMPTS: "3"
+      RETRY_BACKOFF_MULTIPLIER: "1.0"
+      RETRY_MAX_DELAY: "10.0"
+      TZ: Asia/Ho_Chi_Minh
+    env_file:
+      - path: ../env/.env
+        required: false
+    volumes:
+      - ../logs:/app/logs
+    healthcheck:
+      test: [ "CMD", "python", "-c", "import requests; requests.get('http://127.0.0.1:8000/health', timeout=10)" ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    networks:
+      - c46-net
+
+volumes:
+  pgdata:
+  redis-data:
+  axon-data:
+  axon-events:
+  axon-config:
+
+networks:
+  c46-net:
+    driver: bridge

@@ -7,7 +7,7 @@ A comprehensive clinic management system built with **Spring Boot microservices 
 This project demonstrates a production-ready microservices application for managing clinic operations, including patient registration, appointment booking, medical package management, examination workflows, payment processing, and AI-assisted patient support.
 
 **Target Position**: Java Developer  
-**Tech Stack**: Java 17, Spring Boot 3.x, Axon Framework, PostgreSQL, Docker, Python (AI Service)
+**Tech Stack**: Java 21, Spring Boot 3.x, Axon Framework, PostgreSQL, Docker, Python (AI Service)
 
 ---
 
@@ -15,22 +15,18 @@ This project demonstrates a production-ready microservices application for manag
 
 ### Microservices Overview
 
-The system consists of **12 independent microservices**, each with its own database following the **Database-per-Service** pattern:
+The system consists of **4 services and an API gateway**, one per bounded context, each with its own database (**Database-per-Service**):
 
-| Service | Port | Responsibility | Database |
-|---------|------|----------------|----------|
-| **API Gateway** | 8080 | Single entry point, routing, load balancing | - |
-| **Auth Service** | 8081 | Authentication, authorization, JWT token management | auth_db |
-| **Booking Service** | 8082 | Appointment booking with Saga orchestration | booking_db |
-| **Notification Service** | 8083 | Email notifications, event-driven messaging | notification_db |
-| **File Service** | 8084 | File upload/download with AWS S3 integration | file_db |
-| **Medical Package Service** | 8086 | Medical packages, services, and pricing | medical_package_db |
-| **Patient Service** | 8088 | Patient profile management | patient_db |
-| **Staff Service** | 8090 | Staff, doctor, and department management | staff_db |
-| **Examination Flow Service** | 9093 | Queue management with Redis, examination workflow | examination_flow_db |
-| **Examination Service** | 9094 | Medical examination records | examination_db |
-| **Payment Service** | 9098 | Payment processing with VNPay integration | payment_db |
-| **AI Service** | 8000 | AI chatbot with LangChain, RAG, and LangGraph | vector_db |
+| Service | Port | Responsibility | Database | Java package |
+|---------|------|----------------|----------|--------------|
+| **api-gateway** | 8080 | Single entry point, JWT verification at the edge, routing | - | `com.clinic.c46.gateway` |
+| **identity-service** | 8081 | Authentication (JWT), staff, doctors, departments | identity_db | `com.clinic.c46.identity` |
+| **booking-service** | 8086 | Patients, appointment booking (Saga), medical packages, payments (VNPay) | booking_db | `com.clinic.c46.booking` |
+| **clinical-service** | 9093 | Medical forms, Redis queue, examination workflow, results | clinical_db | `com.clinic.c46.clinical` |
+| **platform-service** | 8084 | Email notifications and file upload (AWS S3) | platform_db | `com.clinic.c46.platform` |
+| **AIService** (Python) | 8000 | AI chatbot with LangChain, RAG, and LangGraph | vector_db | - |
+
+Shared code lives in libraries, not services: `platform-starter` (Axon, retry, cache, error handling, JWT verification as Spring Boot auto-configuration) and one `<context>-contract` per service (`identity-`, `booking-`, `clinical-`, `platform-contract`) holding the events, queries and DTOs that context publishes. A service may depend on another context only through its contract, never on its classes.
 
 ### Infrastructure Components
 
@@ -206,8 +202,8 @@ The project includes comprehensive testing coverage:
 ## 🚀 Getting Started
 
 ### Prerequisites
-- Java 17 or higher
-- Docker & Docker Compose
+- Java 21
+- Docker & Docker Compose (v2.24 or newer)
 - Maven 3.8+
 - Node.js 18+ (for frontend, if applicable)
 
@@ -221,41 +217,52 @@ cd BE
 
 2. **Configure environment variables**
 ```bash
-cp .env.example .env
-# Edit .env with your configurations (AWS, OpenAI API keys, etc.)
+cp infrastructure/env/.env.example infrastructure/env/.env
+# Edit infrastructure/env/.env with your configurations (AWS, OpenAI API keys, etc.)
 ```
 
-3. **Start all services with Docker Compose**
+3. **Start all services with Docker Compose (dev)**
 ```bash
-docker-compose up -d
+docker compose --env-file infrastructure/env/.env \
+  -f infrastructure/docker/docker-compose.yml -f infrastructure/docker/docker-compose.dev.yml up
 ```
+
+Everything that is not code (compose files, database init scripts, nginx, env files, deploy scripts, demo assets) lives in [`infrastructure/`](infrastructure/README.md).
+
+The dev override runs each service from the mounted source (`mvn spring-boot:run` in a Maven JDK image, with a shared `m2-cache` volume), publishes every port and opens a remote debug port per service (identity 5005, booking 5006, clinical 5007, platform 5008, gateway 5009). Spring DevTools restarts a service when its `target/classes` changes, so rebuild from the IDE.
 
 4. **Access the services**
 - API Gateway: http://localhost:8080
+- identity 8081, booking 8086, clinical 9093, platform 8084
 - Axon Server Dashboard: http://localhost:8024
 - AI Service: http://localhost:8000
-- Individual services: Check docker-compose.yml for port mappings
 
 ### Building Individual Services
 
 ```bash
-# Build all services
+# Build everything (libraries first, in reactor order)
 mvn clean install
 
-# Build specific service
-cd BookingService
-mvn clean package
+# Build one service and the libraries it needs
+mvn -pl booking-service -am package
+
+# Run one test class
+mvn -pl booking-service -Dtest=SlotAggregateTest test
 ```
+
+On a machine with only JDK 25, add `-Dlombok.version=1.18.44 -Dmaven-compiler-plugin.version=3.13.0 -Dmaven.compiler.proc=full` to every Maven command.
+
+Every `*ApplicationTests` (`contextLoads`) needs Postgres and Axon Server and fails outside Docker; that is expected.
 
 ### Production Deployment to AWS EC2
 
 The project includes production-ready deployment configurations for AWS EC2 with SSL/TLS encryption:
 
 **Deployment Files**:
-- `docker-compose.deploy.yml`: Production-optimized Docker Compose configuration
-- `ec2.push.sh`: Automated deployment script for pushing code to EC2
-- `setup-ssl.sh`: SSL certificate management with Let's Encrypt
-- `nginx/nginx.conf`: Nginx reverse proxy with SSL termination
+- `infrastructure/docker/docker-compose.yml` + `docker-compose.prod.yml`: base stack plus the production override (nginx, TLS, tuned JVM/Postgres, secrets required from the environment)
+- `infrastructure/deploy/ec2.push.sh`: Automated deployment script for pushing code to EC2
+- `infrastructure/deploy/setup-ssl.sh`: SSL certificate management with Let's Encrypt
+- `infrastructure/nginx/nginx.conf`: Nginx reverse proxy with SSL termination
 
 **Key Production Features**:
 - ✅ **SSL/TLS Encryption**: Let's Encrypt certificates with auto-renewal
@@ -268,14 +275,15 @@ The project includes production-ready deployment configurations for AWS EC2 with
 **Deployment Process**:
 ```bash
 # 1. Push code to EC2
-./ec2.push.sh --file=.env.prod --file=docker-compose.deploy.yml
+./infrastructure/deploy/ec2.push.sh --file=infrastructure/env/.env.prod --file=infrastructure/docker/docker-compose.yml --file=infrastructure/docker/docker-compose.prod.yml
 
 # 2. SSH to EC2 and setup SSL (first time only)
 ssh -i ~/.ssh/your-key.pem ubuntu@your-ec2-ip
-./setup-ssl.sh obtain
+./infrastructure/deploy/setup-ssl.sh obtain
 
 # 3. Deploy services
-docker-compose -f docker-compose.deploy.yml up -d --build
+docker compose --env-file infrastructure/env/.env.prod \
+  -f infrastructure/docker/docker-compose.yml -f infrastructure/docker/docker-compose.prod.yml up -d --build
 
 # 4. Verify deployment
 curl https://your-domain.com/actuator/health
@@ -303,7 +311,7 @@ Each microservice maintains its own database schema:
 
 ## 🔐 Security
 
-- **JWT Authentication**: Token-based authentication via Auth Service
+- **JWT Authentication**: Token-based authentication issued by identity-service and verified at the gateway
 - **Role-Based Access Control (RBAC)**: Different permissions for patients, staff, and doctors
 - **API Gateway Security**: Centralized authentication enforcement
 - **Environment Variables**: Sensitive data stored in .env files
@@ -370,10 +378,10 @@ As a **Java Developer**, this project showcases my proficiency in:
 
 API documentation is available via Swagger UI for each service:
 
-- Booking Service: http://localhost:8082/swagger-ui.html
-- Medical Package Service: http://localhost:8086/swagger-ui.html
-- Staff Service: http://localhost:8090/swagger-ui.html
-- *Similar endpoints for other services*
+- booking-service: http://localhost:8086/swagger-ui.html
+- identity-service: http://localhost:8081/swagger-ui.html
+- clinical-service: http://localhost:9093/swagger-ui.html
+- platform-service: http://localhost:8084/swagger-ui.html
 
 ---
 

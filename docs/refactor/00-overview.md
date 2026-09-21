@@ -86,7 +86,7 @@ Patient là aggregate owner, vì booking là customer order. Clinical lắng ngh
 
 **D5 — DB service gộp: tạo DB mới rỗng, seed lại từ đầu.**
 Không copy bảng, không copy `token_entry`/`saga_entry` — chúng cũng đã rỗng (D1). Không có read model nào để
-replay ở bước 1; dữ liệu demo dựng lại bằng `/migrate/**` + `demo-import/`.
+replay ở bước 1; dữ liệu demo dựng lại bằng `/migrate/**` + `infrastructure/demo-import/`.
 
 **D6 — Axon Server giữ 1 context `default`.** Tách context theo BC là việc sau, **ngoài phạm vi** 3 bước này.
 
@@ -114,7 +114,7 @@ Test đổi package thì `git mv` + sửa import, **không xoá, không rewrite*
    (TRAPS E1). Không gộp hai sub-step vào một lượt làm.
 3. Dùng `git mv` khi di chuyển file (giữ history, thấy rename trong diff).
 4. Không sửa file trong `*/target/`, `*/bin/`, `AIService/venv`, `AIService/.venv`.
-5. Không commit `.env`, `.env.prod`, `.env.production`.
+5. Không commit `.env`, `.env.prod`.
 6. Không đụng `AIService/` (trừ biến môi trường trong compose nếu tên service đổi).
 7. Không "dọn dẹp tiện tay": không đổi tên biến, không format lại file, không dịch comment tiếng Việt cũ.
 
@@ -142,7 +142,7 @@ Chạy `mvn ... -Dmaven.test.failure.ignore=true test` **trước khi bắt đ�
 
 **Bước 1:** 5 module Maven (4 service + gateway) + 5 thư viện (`platform-starter` + 4 contract); không còn
 module `CommonService` và 11 module service cũ; event ghi ra dùng event type ổn định, không phải FQN (D1);
-`docker compose -f docker-compose.dev.yml up` chạy đủ 4 service + gateway + infra; smoke test ở
+`docker compose -f infrastructure/docker/docker-compose.yml -f infrastructure/docker/docker-compose.dev.yml up` chạy đủ 4 service + gateway + infra; smoke test ở
 `01-…#S1.8` pass; `CLAUDE.md` + `readme.md` đã cập nhật.
 
 **Bước 2:** mỗi service có `ArchitectureTest` xanh; `domain/` không còn `@Entity`/`jakarta.persistence`;

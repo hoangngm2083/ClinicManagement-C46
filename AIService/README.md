@@ -73,10 +73,10 @@ docker run -p 8000:8000 --env-file .env clinic-ai-service
 
 ### 4. Run with Docker Compose
 
-The AI service is integrated into the main docker-compose.yml:
+The AI service is integrated into the main compose file (`infrastructure/docker/docker-compose.yml`):
 
 ```bash
-docker-compose up ai-service
+docker compose --env-file infrastructure/env/.env -f infrastructure/docker/docker-compose.yml up ai-service
 ```
 
 ## 📚 API Documentation

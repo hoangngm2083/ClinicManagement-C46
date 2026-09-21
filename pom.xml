@@ -3,54 +3,124 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
                              http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>3.5.7</version>
+    <relativePath/>
+  </parent>
+
   <groupId>com.clinic.c46</groupId>
   <artifactId>c46-system</artifactId>
   <version>1.0.0</version>
   <packaging>pom</packaging>
 
   <modules>
-    <module>ApiGateway</module>
-    <module>BookingService</module>
-    <module>AuthService</module>
-    <module>CommonService</module>
-    <module>NotificationService</module>
-    <module>PatientService</module>
-    <module>MedicalPackageService</module>
-    <module>StaffService</module>
-    <module>ExaminationService</module>
-    <module>ExaminationFlowService</module>
-    <module>PaymentService</module>
-    <module>FileService</module>
+    <module>api-gateway</module>
+    <module>booking-service</module>
+    <module>identity-service</module>
+    <module>platform-starter</module>
+    <module>identity-contract</module>
+    <module>booking-contract</module>
+    <module>clinical-contract</module>
+    <module>platform-contract</module>
+    <module>platform-service</module>
+    <module>clinical-service</module>
   </modules>
 
   <properties>
     <java.version>21</java.version>
-    <spring.boot.version>3.2.0</spring.boot.version>
-    <!-- Axon preview (change if you prefer specific RC/preview tag) -->
-    <axon.version>5.0.0-preview</axon.version>
-    <postgres.version>42.6.0</postgres.version>
+    <axon.version>4.11.2</axon.version>
+    <spring-cloud.version>2025.0.0</spring-cloud.version>
+    <springdoc.version>2.8.13</springdoc.version>
+    <guava.version>33.5.0-jre</guava.version>
+    <jjwt.version>0.12.6</jjwt.version>
+    <flyway.version>11.15.0</flyway.version>
+    <opencsv.version>5.9</opencsv.version>
+    <commons-text.version>1.12.0</commons-text.version>
+    <mapstruct.version>1.6.3</mapstruct.version>
+    <aws-sdk.version>2.40.7</aws-sdk.version>
+    <!-- lombok.version comes from the Spring Boot BOM so the CLI -Dlombok.version override still applies -->
   </properties>
 
   <dependencyManagement>
     <dependencies>
       <dependency>
-        <groupId>org.springframework.boot</groupId>
-        <artifactId>spring-boot-dependencies</artifactId>
-        <version>${spring.boot.version}</version>
-        <type>pom</type>
-        <scope>import</scope>
+        <groupId>org.axonframework</groupId>
+        <artifactId>axon-spring-boot-starter</artifactId>
+        <version>${axon.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.axonframework</groupId>
+        <artifactId>axon-modelling</artifactId>
+        <version>${axon.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.axonframework</groupId>
+        <artifactId>axon-test</artifactId>
+        <version>${axon.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.springdoc</groupId>
+        <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+        <version>${springdoc.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.google.guava</groupId>
+        <artifactId>guava</artifactId>
+        <version>${guava.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.jsonwebtoken</groupId>
+        <artifactId>jjwt-api</artifactId>
+        <version>${jjwt.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.jsonwebtoken</groupId>
+        <artifactId>jjwt-impl</artifactId>
+        <version>${jjwt.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.jsonwebtoken</groupId>
+        <artifactId>jjwt-jackson</artifactId>
+        <version>${jjwt.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.flywaydb</groupId>
+        <artifactId>flyway-core</artifactId>
+        <version>${flyway.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.flywaydb</groupId>
+        <artifactId>flyway-database-postgresql</artifactId>
+        <version>${flyway.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.opencsv</groupId>
+        <artifactId>opencsv</artifactId>
+        <version>${opencsv.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.commons</groupId>
+        <artifactId>commons-text</artifactId>
+        <version>${commons-text.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.mapstruct</groupId>
+        <artifactId>mapstruct</artifactId>
+        <version>${mapstruct.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.mapstruct</groupId>
+        <artifactId>mapstruct-processor</artifactId>
+        <version>${mapstruct.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>software.amazon.awssdk</groupId>
+        <artifactId>s3</artifactId>
+        <version>${aws-sdk.version}</version>
       </dependency>
     </dependencies>
   </dependencyManagement>
-
-  <build>
-    <pluginManagement>
-      <plugins>
-        <plugin>
-          <groupId>org.springframework.boot</groupId>
-          <artifactId>spring-boot-maven-plugin</artifactId>
-        </plugin>
-      </plugins>
-    </pluginManagement>
-  </build>
 </project>
