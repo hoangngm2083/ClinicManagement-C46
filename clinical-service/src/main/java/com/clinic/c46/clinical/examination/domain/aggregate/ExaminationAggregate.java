@@ -46,8 +46,8 @@ public class ExaminationAggregate {
 
     @CommandHandler
     public ExaminationAggregate(CreateExaminationCommand cmd) {
-        AggregateLifecycle.apply(
-                new ExaminationCreatedEvent(cmd.examinationId(), cmd.patientId(), cmd.medicalFormId()));
+        AggregateLifecycle.apply(new ExaminationCreatedEvent(cmd.examinationId(), cmd.patientId(),
+                cmd.medicalFormId(), cmd.createdByStaffId()));
     }
 
     @EventSourcingHandler

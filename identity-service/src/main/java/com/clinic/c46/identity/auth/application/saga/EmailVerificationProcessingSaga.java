@@ -1,6 +1,6 @@
 package com.clinic.c46.identity.auth.application.saga;
 
-import com.clinic.c46.identity.auth.application.service.EmailVerificationService;
+import com.clinic.c46.identity.auth.application.port.in.EmailVerificationService;
 import com.clinic.c46.identity.auth.domain.event.EmailVerificationPatientRepliedEvent;
 import com.clinic.c46.identity.auth.domain.event.EmailVerificationStartedEvent;
 import com.clinic.c46.platform.contract.command.SendOTPVerificationCommand;

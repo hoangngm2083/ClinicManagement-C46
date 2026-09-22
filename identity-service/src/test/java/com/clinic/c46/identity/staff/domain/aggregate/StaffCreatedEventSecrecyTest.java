@@ -1,7 +1,7 @@
 package com.clinic.c46.identity.staff.domain.aggregate;
 
 import com.clinic.c46.identity.staff.domain.command.CreateStaffCommand;
-import com.clinic.c46.identity.staff.domain.enums.Role;
+import com.clinic.c46.identity.contract.enums.Role;
 import com.clinic.c46.identity.staff.domain.event.StaffCreatedEvent;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -67,8 +67,7 @@ class StaffCreatedEventSecrecyTest {
 
         fixture.givenNoPriorActivity()
                 .when(new CreateStaffCommand("staff-1", "Nguyen Van A", "a@example.com", "0900000000",
-                        "Bac si noi tong quat", null, Role.findByCode(0), "chu-ky",
-                        "dept-1", "bsa"))
+                        "Bac si noi tong quat", null, Role.findByCode(0), "chu-ky", "dept-1"))
                 .expectSuccessfulHandlerExecution();
     }
 

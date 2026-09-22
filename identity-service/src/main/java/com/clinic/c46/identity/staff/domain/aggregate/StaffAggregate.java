@@ -6,7 +6,7 @@ import com.clinic.c46.identity.staff.domain.command.CreateStaffCommand;
 import com.clinic.c46.identity.staff.domain.command.DeleteStaffCommand;
 import com.clinic.c46.identity.staff.domain.command.RequestDayOffCommand;
 import com.clinic.c46.identity.staff.domain.command.UpdateStaffInfoCommand;
-import com.clinic.c46.identity.staff.domain.enums.Role;
+import com.clinic.c46.identity.contract.enums.Role;
 import com.clinic.c46.identity.staff.domain.event.DayOffRequestedEvent;
 import com.clinic.c46.identity.staff.domain.event.StaffCreatedEvent;
 import com.clinic.c46.identity.staff.domain.event.StaffDeletedEvent;
@@ -53,7 +53,7 @@ public class StaffAggregate {
         AggregateLifecycle.apply(
                 new StaffCreatedEvent(command.staffId(), command.name(), command.email(), command.phone(),
                         command.description(), command.image(), command.role(), command.eSignature(),
-                        command.departmentId(), command.accountName()));
+                        command.departmentId()));
     }
 
     @EventSourcingHandler

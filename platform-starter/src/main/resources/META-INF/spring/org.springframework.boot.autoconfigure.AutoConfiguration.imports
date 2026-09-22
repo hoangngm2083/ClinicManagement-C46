@@ -1,1 +1,2 @@
 com.clinic.c46.platform.starter.PlatformAutoConfiguration
+com.clinic.c46.platform.starter.security.PlatformSecurityAutoConfiguration

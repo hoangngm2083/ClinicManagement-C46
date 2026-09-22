@@ -42,6 +42,45 @@ Lưu ý TRAPS C1/C2: ServiceRepView trùng tên class và trùng @Table ở cả
 giữ bản ExaminationFlow (superset), xoá bản Examination. Nếu không xử lý, app chết lúc khởi động.
 ```
 
+## 2.5. Prompt cho bước 2.5 (bắt buộc dùng bản này)
+
+Bước 2.5 có một bẫy mà model gần như chắc chắn sẽ sập nếu không bị cấm thẳng: freeze store lưu **số dòng**
+(TRAPS **B11**), nên sửa file nào có vi phạm đóng băng là rule đỏ ngay dù không thêm vi phạm mới. Phản xạ tự
+nhiên của model là ghi lại store cho hết đỏ — làm thế là **xoá cơ chế ratchet một cách im lặng**, và diff chỉ
+hiện ra một file store "được cập nhật".
+
+```
+Đọc docs/refactor/00-overview.md (mục 3,4,5), docs/refactor/TRAPS.md (mục A, B, E)
+và docs/refactor/05-step2.5-layout-read-side-authorization.md — toàn bộ mục 1, 2, 4
+và riêng phần "S2.5.X" trong mục 5.
+
+Chỉ thực hiện S2.5.X. Không làm sub-step khác, không sửa gì ngoài phạm vi của nó.
+
+ArchUnit — đọc kỹ, đây là phần dễ làm hỏng nhất:
+- KHÔNG BAO GIỜ chạy với -Darchunit.freeze.store.default.allowStoreCreation=true.
+- KHÔNG sửa tay, không xoá, không tạo file nào trong src/test/resources/archunit_store/.
+- Rule freeze bị đỏ ⇒ chạy lại với `clean` trước (TRAPS B12: class do IDE biên dịch
+  trong target/ gây đỏ giả). Vẫn đỏ ⇒ VÁ VI PHẠM CỦA FILE VỪA SỬA, không đụng store.
+- Store chỉ được phép CO LẠI. Nếu một file store to ra hoặc có dòng mới: DỪNG, báo cáo.
+
+Ràng buộc:
+- Dùng git mv khi di chuyển file. Không tạo mới + xoá.
+- Không đổi public REST path, không đổi tên field JSON. Đây là đổi ranh giới nội bộ.
+- Giữ nguyên @ProcessingGroup, tên @Table, tên class saga và event (TRAPS B3/B4, C9).
+- Không sửa file trong */target/, */bin/, AIService/venv.
+- Không xoá/viết lại test cũ; test đổi package thì git mv + sửa import.
+- Nếu phát hiện việc cần làm ngoài phạm vi: ghi vào docs/refactor/FINDINGS.md, không sửa.
+
+Khi xong: chạy đúng lệnh verify ghi trong S2.5.X (luôn có `clean`), dán output, rồi dừng
+lại báo cáo: số file đã sửa so với ngưỡng trong bảng 5.1, và `git diff --stat` của thư mục
+archunit_store (phải là toàn dòng bị xoá, hoặc trống).
+Chỉ tạo checkpoint `wip: S2.5.X`. Không squash, không viết commit message của cả bước.
+```
+
+Mẫu đã làm sẵn để model đọc trước khi làm S2.5.2: `clinical/examination` —
+`ExaminationReadService` (port/in), `ExaminationReadServiceImpl` (`@PreAuthorize` + vị từ theo dòng),
+`ExamViewReader` (mapping dùng chung, không phân quyền), `ExaminationQueryHandler` (mỏng).
+
 ## 3. Checklist review sau mỗi sub-step (bạn làm, 3–5 phút)
 
 Review **trước** khi tạo checkpoint, lúc thay đổi còn nằm trong working tree:
@@ -76,6 +115,13 @@ Review **trước** khi tạo checkpoint, lúc thay đổi còn nằm trong work
 | S1.5 chốt event contract | Trung bình | Store rỗng nên sai thì xoá chạy lại; nhưng đây là cửa sổ duy nhất còn mở — bỏ qua là tự chuốc upcaster cho bước 2 |
 | S1.7 Docker | Trung bình | Bẫy context + JAVA_OPTS + healthcheck |
 | S2.2 port + sửa `deleteAppointment` | **Cao** | Thay đổi hành vi duy nhất ở bước 2 |
+| S2.5.1 ba rule ArchUnit | Thấp | Sub-step **duy nhất** được ghi store mới; ghi xong chạy lại lần hai và so sánh (B12) |
+| S2.5.2a booking DTO + read side | **Cao** | Service nặng nhất (R1=30); dễ vượt ngưỡng 15 file — thà chia đôi theo vùng còn hơn vượt |
+| S2.5.2b/c/d clinical, platform, identity/staff | Trung bình | Có mẫu `clinical/examination` để copy |
+| S2.5.3 dời package | Trung bình | Cơ học nhưng nhiều file; `git diff --stat` phải gần như toàn `R`, và đếm file theo E9 |
+| S2.5.4–5 `PatientDto`, `@Retryable` | Thấp | Mỗi cái sửa một bug cụ thể, bắt buộc kèm test chứng minh |
+| S2.5.6 `QueueItemQueryHandler` | Trung bình | Có luật nghiệp vụ ẩn (`processingPriority = 9999`) — giữ nguyên hành vi |
+| S2.5.7 account → CRUD | **Rất cao** | Xoá aggregate + event, đụng event catalog. **Không giao model nhỏ** |
 | S3.1–3.2 policy | **Cao** | Idempotency + nhánh thất bại của saga |
 | S3.3 notification event-driven | **Rất cao** | Sai = gửi lại email thật cho khách. Nên tự tay kiểm tra 3 lớp bảo vệ |
 
@@ -91,6 +137,8 @@ hoặc chạy `/code-review` trước khi đóng sub-step.
 | 3 | S1.5 (event contract) + S1.6 (DB) + S1.7 (Docker) + S1.8 (smoke + tài liệu) → **merge bước 1** |
 | 4 | S2.1 + S2.2 (ArchUnit + template booking) |
 | 5 | S2.3 + S2.4 → **merge bước 2** |
+| 5b | S2.5.1 + S2.5.2a–d (ranh giới DTO + read side, mỗi service một phiên) |
+| 5c | S2.5.3 → S2.5.7 + smoke → **merge bước 2.5** |
 | 6 | S3.1 → S3.2 |
 | 7 | S3.3 → S3.5 + smoke → **merge bước 3** |
 

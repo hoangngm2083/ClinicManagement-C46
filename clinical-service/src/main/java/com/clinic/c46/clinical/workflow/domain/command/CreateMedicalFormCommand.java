@@ -11,5 +11,6 @@ import java.util.Set;
 @Builder
 public record CreateMedicalFormCommand(@TargetAggregateIdentifier @NotBlank String medicalFormId,
                                        @NotBlank String patientId, @NotBlank String invoiceId,
-                                       @NotBlank String examinationId, @NotEmpty Set<String> packageIds) {
+                                       @NotBlank String examinationId, @NotEmpty Set<String> packageIds,
+                                       @NotBlank String createdByStaffId) {
 }

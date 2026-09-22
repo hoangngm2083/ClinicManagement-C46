@@ -1,7 +1,7 @@
 package com.clinic.c46.booking.billing.infrastructure.adapter.payment;
 
-import com.clinic.c46.booking.billing.application.service.PaymentGateway;
-import com.clinic.c46.booking.billing.application.service.PaymentGatewayFactory;
+import com.clinic.c46.booking.billing.application.port.out.PaymentGateway;
+import com.clinic.c46.booking.billing.application.port.out.PaymentGatewayFactory;
 import com.clinic.c46.booking.billing.domain.aggregate.PaymentMethod;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

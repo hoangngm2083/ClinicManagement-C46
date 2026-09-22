@@ -1,6 +1,7 @@
 package com.clinic.c46.booking.appointment.application.saga.BookingProcessing;
 
 
+import org.axonframework.config.ProcessingGroup;
 import com.clinic.c46.booking.appointment.application.saga.IdGenerator;
 import com.clinic.c46.booking.appointment.domain.command.CreateAppointmentCommand;
 import com.clinic.c46.booking.appointment.domain.command.ReleaseFingerprintCommand;
@@ -46,6 +47,7 @@ import java.time.Duration;
 @Setter
 @Getter
 @JsonIgnoreProperties(ignoreUnknown = true)
+@ProcessingGroup("BookingProcessingSagaProcessor")
 public class BookingProcessingSaga {
     private static final String DEADLINE_NAME = "booking-deadline";
     private static final int MAX_RETRY = 3;

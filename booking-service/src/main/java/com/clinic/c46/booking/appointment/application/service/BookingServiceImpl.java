@@ -1,12 +1,12 @@
 package com.clinic.c46.booking.appointment.application.service;
 
-import com.clinic.c46.booking.appointment.application.dto.AppointmentDetailsDto;
-import com.clinic.c46.booking.appointment.application.repository.AppointmentViewRepository;
+import com.clinic.c46.booking.appointment.application.port.in.BookingService;
+import com.clinic.c46.booking.appointment.application.port.out.AppointmentViewRepository;
 import com.clinic.c46.booking.appointment.domain.command.CreateAppointmentCommand;
+import com.clinic.c46.booking.appointment.domain.command.DeleteAppointmentCommand;
 import com.clinic.c46.booking.appointment.domain.command.LockSlotCommand;
 import com.clinic.c46.booking.appointment.domain.command.UpdateAppointmentStateCommand;
 import com.clinic.c46.booking.appointment.domain.query.ExistsBySlotIdQuery;
-import com.clinic.c46.booking.appointment.domain.query.GetAppointmentByIdQuery;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
 import com.clinic.c46.booking.contract.query.ExistsPatientByIdQuery;
 import lombok.RequiredArgsConstructor;
@@ -15,7 +15,7 @@ import org.axonframework.messaging.responsetypes.ResponseTypes;
 import org.axonframework.queryhandling.QueryGateway;
 import org.springframework.stereotype.Service;
 
-import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 @Service
@@ -25,8 +25,8 @@ public class BookingServiceImpl implements BookingService {
     private final CommandGateway commandGateway;
 
     private final QueryGateway queryGateway;
-
     private final AppointmentViewRepository appointmentViewRepository;
+
 
     @Override
     public void lockSlot(LockSlotCommand cmd) {
@@ -34,9 +34,10 @@ public class BookingServiceImpl implements BookingService {
     }
 
     @Override
-    public CompletableFuture<Void> createAppointment(CreateAppointmentCommand cmd) {
+    public CompletableFuture<String> createAppointment(String patientId, String slotId) {
+        String appointmentId = UUID.randomUUID().toString();
 
-        CompletableFuture<Void> patientCheck = queryGateway.query(new ExistsPatientByIdQuery(cmd.patientId()),
+        CompletableFuture<Void> patientCheck = queryGateway.query(new ExistsPatientByIdQuery(patientId),
                         ResponseTypes.instanceOf(Boolean.class))
                 .thenAccept((isExists) -> {
                     if (isExists.equals(Boolean.FALSE)) {
@@ -44,7 +45,7 @@ public class BookingServiceImpl implements BookingService {
                     }
                 });
 
-        CompletableFuture<Void> slotCheck = queryGateway.query(new ExistsBySlotIdQuery(cmd.slotId()),
+        CompletableFuture<Void> slotCheck = queryGateway.query(new ExistsBySlotIdQuery(slotId),
                         ResponseTypes.instanceOf(Boolean.class))
                 .thenAccept((isExists) -> {
                     if (isExists.equals(Boolean.FALSE)) {
@@ -53,7 +54,12 @@ public class BookingServiceImpl implements BookingService {
                 });
 
         return patientCheck.thenCombine(slotCheck, (a, b) -> null)
-                .thenCompose(v -> commandGateway.send(cmd));
+                .thenCompose(v -> commandGateway.send(CreateAppointmentCommand.builder()
+                        .appointmentId(appointmentId)
+                        .patientId(patientId)
+                        .slotId(slotId)
+                        .build()))
+                .thenApply(r -> appointmentId);
     }
 
     @Override
@@ -62,14 +68,11 @@ public class BookingServiceImpl implements BookingService {
     }
 
     @Override
-    public CompletableFuture<Optional<AppointmentDetailsDto>> getAppointmentById(String appointmentId) {
-        GetAppointmentByIdQuery query = new GetAppointmentByIdQuery(appointmentId);
-        return queryGateway.query(query, ResponseTypes.optionalInstanceOf(AppointmentDetailsDto.class));
-    }
-
-    @Override
     public void deleteAppointment(String appointmentId) {
-        appointmentViewRepository.deleteById(appointmentId);
+        // DELETE stays idempotent (204 for an unknown id); whether the delete is allowed is still the aggregate's call
+        if (appointmentViewRepository.existsById(appointmentId)) {
+            commandGateway.sendAndWait(new DeleteAppointmentCommand(appointmentId));
+        }
     }
 
 }

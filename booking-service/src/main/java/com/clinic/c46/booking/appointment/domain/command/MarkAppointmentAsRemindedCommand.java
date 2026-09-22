@@ -6,7 +6,7 @@ import org.axonframework.modelling.command.TargetAggregateIdentifier;
 
 @Data
 @Builder
-public class MarkAppointmentAsRemindedCommand {
+public final class MarkAppointmentAsRemindedCommand {
     @TargetAggregateIdentifier
     private String appointmentId;
 }

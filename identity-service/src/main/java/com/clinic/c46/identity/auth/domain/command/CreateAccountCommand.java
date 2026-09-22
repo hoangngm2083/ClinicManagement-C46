@@ -1,20 +1,16 @@
 package com.clinic.c46.identity.auth.domain.command;
 
-import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
 import org.axonframework.modelling.command.TargetAggregateIdentifier;
 
-@Data
+/**
+ * Creates the login account of a staff member.
+ *
+ * <p>The account name is the aggregate identifier, so "one account per login name" is enforced by the event store
+ * itself rather than by a read-then-write that another request can slip between.
+ *
+ * <p>This is the one message that carries a raw password. It never reaches an event: the aggregate hashes it first.
+ */
 @Builder
-@NoArgsConstructor
-@AllArgsConstructor
-public class CreateAccountCommand {
-    @TargetAggregateIdentifier
-    private String accountId;
-    private String accountName;
-    private String password;
-    private String staffId;
-    private String role;
+public record CreateAccountCommand(@TargetAggregateIdentifier String accountName, String password, String staffId) {
 }

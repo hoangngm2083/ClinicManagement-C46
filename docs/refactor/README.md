@@ -13,6 +13,8 @@ ngay từ đầu (D1).
 | [01-step1-boundaries-common-docker.md](01-step1-boundaries-common-docker.md) | Bước 1: parent pom, tách CommonService, gộp service, gateway, DB, Docker |
 | [02-step2-archunit-hexagonal.md](02-step2-archunit-hexagonal.md) | Bước 2: luật ArchUnit + layout hexagonal chuẩn |
 | [03-step3-cross-bc-commands.md](03-step3-cross-bc-commands.md) | Bước 3: thay cross-BC command bằng event + policy / outbound port |
+| [04-cqrs-transport-and-sourcing.md](04-cqrs-transport-and-sourcing.md) | Tách ba trục sở hữu / nguồn / đường truyền; thay D12. Mục 3-S2 và R17 đã bị `05-…#D5` thay tiếp |
+| [05-step2.5-layout-read-side-authorization.md](05-step2.5-layout-read-side-authorization.md) | Bước 2.5: layout adapter theo công nghệ, read side phân tầng, phân quyền theo dòng, role một nguồn. **Thay layout đích ở `02-…`** |
 | [PROMPTS.md](PROMPTS.md) | Cách chạy từng sub-step với model nhỏ: prompt mẫu, checklist review, xử lý khi build đỏ |
 | [FINDINGS.md](FINDINGS.md) | Sổ ghi những thứ phát hiện nhưng **không** sửa trong sub-step hiện tại |
 

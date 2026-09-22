@@ -1,5 +1,6 @@
 package com.clinic.c46.identity.auth.application.service;
 
+import com.clinic.c46.identity.auth.application.port.in.EmailVerificationService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 

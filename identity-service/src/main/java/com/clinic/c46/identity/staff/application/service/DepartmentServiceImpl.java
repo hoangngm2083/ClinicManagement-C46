@@ -1,7 +1,8 @@
 package com.clinic.c46.identity.staff.application.service;
 
 
-import com.clinic.c46.clinical.contract.query.GetQueueSizeQuery;
+import com.clinic.c46.identity.staff.application.port.in.DepartmentService;
+import com.clinic.c46.identity.staff.application.port.out.DepartmentQueues;
 import com.clinic.c46.identity.staff.domain.command.CreateDepartmentCommand;
 import com.clinic.c46.identity.staff.domain.command.DeleteDepartmentCommand;
 import com.clinic.c46.identity.staff.domain.query.GetAllStaffIdOfDepQuery;
@@ -20,6 +21,7 @@ public class DepartmentServiceImpl implements DepartmentService {
 
     private final CommandGateway commandGateway;
     private final QueryGateway queryGateway;
+    private final DepartmentQueues departmentQueues;
 
     @Override
     public void create(CreateDepartmentCommand cmd) {
@@ -36,9 +38,7 @@ public class DepartmentServiceImpl implements DepartmentService {
             throw new RuntimeException("Không thể xóa vì phòng này vẫn còn nhân viên liên kết");
         }
 
-        Optional<Long> size = queryGateway.query(new GetQueueSizeQuery(cmd.departmentId()),
-                        ResponseTypes.optionalInstanceOf(Long.class))
-                .join();
+        Optional<Long> size = departmentQueues.sizeOf(cmd.departmentId());
 
         if (size.isEmpty() || size.get() > 0) {
             throw new RuntimeException("Không thể xóa vì hàng đợi của phòng này vẫn còn hồ sơ!");

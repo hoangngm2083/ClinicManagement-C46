@@ -1,15 +1,14 @@
 package com.clinic.c46.booking.catalog.application.strategy.impl;
 
-import com.clinic.c46.identity.contract.query.GetExistingDepartmentIdsQuery;
+import com.clinic.c46.booking.catalog.application.port.out.DepartmentDirectory;
 import com.clinic.c46.booking.catalog.application.strategy.BulkOpsStrategy;
 import com.clinic.c46.booking.catalog.domain.command.CreateMedicalServiceCommand;
 import com.clinic.c46.booking.catalog.domain.command.UpdateMedicalServiceInfoCommand;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.axonframework.commandhandling.gateway.CommandGateway;
-import org.axonframework.messaging.responsetypes.ResponseTypes;
-import org.axonframework.queryhandling.QueryGateway;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
@@ -17,7 +16,10 @@ import java.util.stream.Collectors;
 
 @Component
 @Slf4j
+@RequiredArgsConstructor
 public class MedicalServiceBulkStrategy implements BulkOpsStrategy {
+
+    private final DepartmentDirectory departmentDirectory;
 
     private static final String[] HEADERS = {"id", "name", "processingPriority", "description", "departmentId", "formTemplate"};
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -83,16 +85,12 @@ public class MedicalServiceBulkStrategy implements BulkOpsStrategy {
     }
 
     @Override
-    public Map<String, Boolean> validateForeignKeys(Set<String> foreignKeys, QueryGateway queryGateway) {
+    public Map<String, Boolean> validateForeignKeys(Set<String> foreignKeys) {
         if (foreignKeys.isEmpty()) {
             return Map.of();
         }
 
-        GetExistingDepartmentIdsQuery query = GetExistingDepartmentIdsQuery.builder()
-                .departmentIds(foreignKeys)
-                .build();
-
-        List<String> existingIds = queryGateway.query(query, ResponseTypes.multipleInstancesOf(String.class)).join();
+        Set<String> existingIds = departmentDirectory.existingIds(foreignKeys);
 
         return foreignKeys.stream()
                 .collect(Collectors.toMap(

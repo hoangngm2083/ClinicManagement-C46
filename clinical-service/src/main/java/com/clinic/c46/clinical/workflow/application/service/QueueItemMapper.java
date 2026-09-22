@@ -1,0 +1,22 @@
+package com.clinic.c46.clinical.workflow.application.service;
+
+
+import com.clinic.c46.clinical.workflow.application.dto.QueueItemDetailsDto;
+import com.clinic.c46.clinical.workflow.application.dto.QueueItemDto;
+import com.clinic.c46.clinical.workflow.infrastructure.adapter.persistence.jpa.projection.QueueItemView;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.Mappings;
+
+@Mapper(componentModel = "spring")
+public interface QueueItemMapper {
+
+    @Mappings({@Mapping(source = "view.id", target = "queueItemId")})
+    QueueItemDto toDto(QueueItemView view);
+
+    @Mappings({@Mapping(source = "view.id", target = "queueItemId")})
+    QueueItemDetailsDto toDetailsDto(QueueItemView view);
+
+
+}
+

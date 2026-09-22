@@ -1,6 +1,7 @@
 package com.clinic.c46.booking.billing.infrastructure.adapter.payment;
 
-import com.clinic.c46.booking.billing.application.service.PaymentGateway;
+import com.clinic.c46.booking.billing.application.dto.WebhookResult;
+import com.clinic.c46.booking.billing.application.port.out.PaymentGateway;
 import com.clinic.c46.booking.billing.domain.aggregate.PaymentMethod;
 import com.clinic.c46.booking.billing.infrastructure.config.payment.vnpay.VNPayConfig;
 import lombok.RequiredArgsConstructor;

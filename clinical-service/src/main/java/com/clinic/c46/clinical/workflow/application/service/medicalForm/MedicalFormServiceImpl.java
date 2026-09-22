@@ -1,10 +1,12 @@
 package com.clinic.c46.clinical.workflow.application.service.medicalForm;
 
+import com.clinic.c46.clinical.workflow.application.port.in.MedicalFormService;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
-import com.clinic.c46.booking.contract.query.ExistsPatientByIdQuery;
+import com.clinic.c46.clinical.workflow.application.port.out.PatientDirectory;
 import com.clinic.c46.clinical.workflow.application.query.ExistsAllPackageByIdsQuery;
 import com.clinic.c46.clinical.workflow.application.service.medicalForm.dto.CreateMedicalFormDto;
 import com.clinic.c46.clinical.workflow.domain.command.CreateMedicalFormCommand;
+import com.clinic.c46.platform.starter.security.CallerContext;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.axonframework.commandhandling.gateway.CommandGateway;
@@ -24,6 +26,8 @@ public class MedicalFormServiceImpl implements MedicalFormService {
 
     private final CommandGateway commandGateway;
     private final QueryGateway queryGateway;
+    private final CallerContext callerContext;
+    private final PatientDirectory patientDirectory;
 
 
     @Override
@@ -41,7 +45,13 @@ public class MedicalFormServiceImpl implements MedicalFormService {
         String medicalFormId = UUID.randomUUID()
                 .toString();
 
+        // Taken from the verified caller, never from the request body: this is the field the
+        // receptionist's own visibility is later decided by.
+        String createdByStaffId = callerContext.require()
+                .staffId();
+
         CreateMedicalFormCommand cmd = CreateMedicalFormCommand.builder()
+                .createdByStaffId(createdByStaffId)
                 .patientId(dto.patientId())
                 .medicalFormId(medicalFormId)
                 .packageIds(dto.medicalPackageIds())
@@ -56,10 +66,7 @@ public class MedicalFormServiceImpl implements MedicalFormService {
 
 
     private boolean existsPatientById(String patientId) {
-        return queryGateway.query(ExistsPatientByIdQuery.builder()
-                        .patientId(patientId)
-                        .build(), ResponseTypes.instanceOf(Boolean.class))
-                .join();
+        return patientDirectory.exists(patientId);
     }
 
     private boolean existsAllPackageByIds(Set<String> medicalPackageIds) {

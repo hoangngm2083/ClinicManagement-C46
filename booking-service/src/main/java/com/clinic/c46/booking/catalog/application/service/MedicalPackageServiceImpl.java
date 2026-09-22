@@ -1,5 +1,6 @@
 package com.clinic.c46.booking.catalog.application.service;
 
+import com.clinic.c46.booking.catalog.application.port.in.MedicalPackageService;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
 import com.clinic.c46.platform.starter.exception.TransientDataNotReadyException;
 import com.clinic.c46.booking.contract.query.ExistsAllServicesByIdsQuery;
@@ -31,6 +32,7 @@ public class MedicalPackageServiceImpl implements MedicalPackageService {
 
     private final CommandGateway commandGateway;
     private final QueryGateway queryGateway;
+    private final MedicalPackageViewReader viewReader;
 
     @Override
     public void createPackage(CreateMedicalPackageCommand cmd) {
@@ -116,7 +118,7 @@ public class MedicalPackageServiceImpl implements MedicalPackageService {
     }
     @Override
     public java.util.concurrent.CompletableFuture<byte[]> exportPackages(com.clinic.c46.booking.catalog.domain.query.GetAllPackagesQuery query) {
-        return queryGateway.query(query, ResponseTypes.multipleInstancesOf(MedicalPackageExportDTO.class))
+        return java.util.concurrent.CompletableFuture.supplyAsync(() -> viewReader.export(query))
             .thenApply(this::generatePackageCsv);
     }
 

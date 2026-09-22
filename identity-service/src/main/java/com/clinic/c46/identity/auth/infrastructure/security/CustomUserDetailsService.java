@@ -1,7 +1,9 @@
 package com.clinic.c46.identity.auth.infrastructure.security;
 
-import com.clinic.c46.identity.auth.application.repository.AccountRepository;
-import com.clinic.c46.identity.auth.domain.entity.Account;
+import com.clinic.c46.identity.auth.application.port.out.AccountRepository;
+import com.clinic.c46.identity.auth.infrastructure.adapter.persistence.jpa.projection.Account;
+import com.clinic.c46.identity.contract.enums.Role;
+import com.clinic.c46.identity.staff.application.port.in.StaffRoles;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -19,7 +21,8 @@ import java.util.Collections;
 public class CustomUserDetailsService implements UserDetailsService {
     
     private final AccountRepository accountRepository;
-    
+    private final StaffRoles staffRoles;
+
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
         Account account = accountRepository.findByAccountNameAndIsDeletedFalse(username)
@@ -28,11 +31,19 @@ public class CustomUserDetailsService implements UserDetailsService {
         return User.builder()
                 .username(account.getAccountName())
                 .password(account.getPassword())
-                .authorities(getAuthorities(account.getRole()))
+                .authorities(authoritiesOf(account))
                 .build();
     }
-    
-    private Collection<? extends GrantedAuthority> getAuthorities(String role) {
-        return Collections.singletonList(new SimpleGrantedAuthority("ROLE_" + role));
+
+    /** Same source as the token: the role belongs to the staff member, not to the login. */
+    private Collection<? extends GrantedAuthority> authoritiesOf(Account account) {
+        return staffRoles.roleOf(account.getStaffId())
+                .map(CustomUserDetailsService::authority)
+                .map(Collections::singletonList)
+                .orElseGet(Collections::emptyList);
+    }
+
+    private static GrantedAuthority authority(Role role) {
+        return new SimpleGrantedAuthority("ROLE_" + role.name());
     }
 }

@@ -29,7 +29,8 @@ import java.util.List;
  * bulk commands. Only AuthService has method security of its own.
  *
  * <p>Everything is blocked except the paths listed in {@code security.public-paths}. The verified
- * identity is forwarded as {@code X-Auth-*} headers.
+ * identity is forwarded as {@code X-Auth-*} headers, and a client-supplied copy of those is removed from every
+ * request that passes through, public ones included - services downstream treat them as proof of identity.
  *
  * <p>Deploy note: a frontend call to a path not on the public list gets 401. Adjust
  * {@code security.public-paths} in properties - no code change needed.
@@ -41,6 +42,7 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
 
     /** Internal headers carrying the verified identity downstream. */
     public static final String USER_ID_HEADER = "X-Auth-User-Id";
+    public static final String ACCOUNT_ID_HEADER = "X-Auth-Account-Id";
     public static final String STAFF_ID_HEADER = "X-Auth-Staff-Id";
     public static final String ROLE_HEADER = "X-Auth-Role";
 
@@ -66,7 +68,10 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
-        ServerHttpRequest request = exchange.getRequest();
+        // Strip first and unconditionally: a service trusts these headers, so no request may carry its own copy -
+        // not a public path, not a preflight, not even with authentication switched off.
+        ServerHttpRequest request = withoutClientSuppliedIdentity(exchange.getRequest());
+        exchange = exchange.mutate().request(request).build();
 
         if (!enabled) {
             return chain.filter(exchange);
@@ -91,13 +96,14 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
             return exchange.getResponse().setComplete();
         }
 
-        // Forward the verified identity; strip any client-supplied X-Auth-* so it cannot be spoofed.
+        // Forward the verified identity.
         ServerHttpRequest mutated = request.mutate()
                 .headers(headers -> {
-                    headers.remove(USER_ID_HEADER);
-                    headers.remove(STAFF_ID_HEADER);
-                    headers.remove(ROLE_HEADER);
                     headers.add(USER_ID_HEADER, String.valueOf(claims.getSubject()));
+                    Object accountId = claims.get("accountId");
+                    if (accountId != null) {
+                        headers.add(ACCOUNT_ID_HEADER, String.valueOf(accountId));
+                    }
                     String staffId = claims.get("staffId", String.class);
                     if (staffId != null) {
                         headers.add(STAFF_ID_HEADER, staffId);
@@ -110,6 +116,17 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
                 .build();
 
         return chain.filter(exchange.mutate().request(mutated).build());
+    }
+
+    private static ServerHttpRequest withoutClientSuppliedIdentity(ServerHttpRequest request) {
+        return request.mutate()
+                .headers(headers -> {
+                    headers.remove(USER_ID_HEADER);
+                    headers.remove(ACCOUNT_ID_HEADER);
+                    headers.remove(STAFF_ID_HEADER);
+                    headers.remove(ROLE_HEADER);
+                })
+                .build();
     }
 
     private boolean isPublic(String path) {

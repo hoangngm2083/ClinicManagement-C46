@@ -1,10 +1,14 @@
 package com.clinic.c46.identity.auth.infrastructure.security;
 
+import com.clinic.c46.identity.auth.application.port.out.TokenIssuer;
 import com.clinic.c46.identity.auth.infrastructure.config.JwtProperties;
+import com.clinic.c46.identity.contract.enums.Role;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
@@ -12,29 +16,50 @@ import java.util.Base64;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 
 @Component
 @RequiredArgsConstructor
-public class JwtService {
+@Slf4j
+public class JwtService implements TokenIssuer {
 
     private final JwtProperties jwtProperties;
 
-    public String generateAccessToken(String accountName, Integer accountId, String staffId) {
+    @Override
+    public String accessTokenFor(String accountName, Integer accountId, String staffId, Role role) {
+        return generateAccessToken(accountName, accountId, staffId, role);
+    }
+
+    @Override
+    public String refreshTokenFor(String accountName) {
+        return generateRefreshToken(accountName);
+    }
+
+    @Override
+    public Optional<String> accountNameOfValidRefreshToken(String refreshToken) {
+        try {
+            String accountName = extractUsername(refreshToken);
+            return isTokenExpired(refreshToken) ? Optional.empty() : Optional.ofNullable(accountName);
+        } catch (JwtException | IllegalArgumentException e) {
+            // A token we cannot read is simply not a valid one; the caller gets no detail.
+            log.warn("[JwtService] Rejected a refresh token: {}", e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * @param role the role of the staff member behind this account, or null when the account is not
+     *             linked to one — a token without the claim grants no authority anywhere
+     */
+    public String generateAccessToken(String accountName, Integer accountId, String staffId, Role role) {
         Map<String, Object> claims = new HashMap<>();
         claims.put("accountId", accountId);
         if (staffId != null) {
             claims.put("staffId", staffId);
         }
-        return createToken(claims, accountName, jwtProperties.getAccessTokenExpiration());
-    }
-
-    public String generateAccessToken(String accountName, Integer accountId, String staffId, String role) {
-        Map<String, Object> claims = new HashMap<>();
-        claims.put("accountId", accountId);
-        claims.put("role", role);
-        if (staffId != null) {
-            claims.put("staffId", staffId);
+        if (role != null) {
+            claims.put("role", role.name());
         }
         return createToken(claims, accountName, jwtProperties.getAccessTokenExpiration());
     }

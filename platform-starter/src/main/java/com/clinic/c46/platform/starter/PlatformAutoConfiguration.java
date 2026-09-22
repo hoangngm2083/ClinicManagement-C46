@@ -6,6 +6,7 @@ import com.clinic.c46.platform.starter.config.CommonRetryConfig;
 import com.clinic.c46.platform.starter.config.CommonSpringCacheConfig;
 import com.clinic.c46.platform.starter.config.DeadlineManagerConfig;
 import com.clinic.c46.platform.starter.config.EventProcessorErrorHandlingConfig;
+import com.clinic.c46.platform.starter.config.MessageSecurityConfig;
 import com.clinic.c46.platform.starter.exception.BaseGlobalExceptionHandler;
 import com.clinic.c46.platform.starter.helper.PageAndSortHelperImpl;
 import com.clinic.c46.platform.starter.helper.SpecificationBuilderImpl;
@@ -30,7 +31,8 @@ import org.springframework.context.annotation.Import;
         BaseGlobalExceptionHandler.class,
         PageAndSortHelperImpl.class,
         SpecificationBuilderImpl.class,
-        JwtTokenVerifier.class
+        JwtTokenVerifier.class,
+        MessageSecurityConfig.class
 })
 public class PlatformAutoConfiguration {
 }

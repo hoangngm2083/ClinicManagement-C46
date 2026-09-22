@@ -1,6 +1,6 @@
 package com.clinic.c46.platform.notification.infrastructure.adapter.strategy.email.template;
 
-import com.clinic.c46.platform.notification.infrastructure.adapter.strategy.email.template.variables.*;
+import com.clinic.c46.platform.notification.application.service.notification.dto.*;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 

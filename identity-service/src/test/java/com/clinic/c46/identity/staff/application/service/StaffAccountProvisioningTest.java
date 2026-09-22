@@ -1,8 +1,10 @@
 package com.clinic.c46.identity.staff.application.service;
 
-import com.clinic.c46.identity.auth.domain.command.CreateAccountCommand;
-import com.clinic.c46.identity.staff.application.dto.CreateStaffRequest;
-import com.clinic.c46.identity.staff.application.repository.StaffViewRepository;
+import com.clinic.c46.identity.auth.application.dto.CreateAccountInput;
+import com.clinic.c46.identity.auth.application.port.in.AuthService;
+import com.clinic.c46.identity.contract.enums.Role;
+import com.clinic.c46.identity.staff.application.dto.CreateStaffInput;
+import com.clinic.c46.identity.staff.application.port.out.StaffViewRepository;
 import com.clinic.c46.identity.staff.domain.command.CreateStaffCommand;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,85 +26,92 @@ import static org.mockito.Mockito.when;
 /**
  * Where the password travels.
  *
- * <p>It must ride only on {@link CreateAccountCommand}; Axon does not store commands, so the secret
- * never reaches the append-only event store.
+ * <p>It goes only to {@link AuthService}, which hashes it into the account table. It is on no command and in no
+ * event, so it can never reach the append-only event store.
  */
 class StaffAccountProvisioningTest {
 
     private CommandGateway commandGateway;
     private StaffViewRepository staffViewRepository;
+    private AuthService authService;
     private StaffServiceImpl service;
 
     @BeforeEach
     void setUp() {
         commandGateway = Mockito.mock(CommandGateway.class);
         staffViewRepository = Mockito.mock(StaffViewRepository.class);
+        authService = Mockito.mock(AuthService.class);
         when(staffViewRepository.existsByEmail(anyString())).thenReturn(false);
         when(commandGateway.send(any())).thenReturn(CompletableFuture.completedFuture(null));
 
-        service = new StaffServiceImpl(commandGateway, staffViewRepository);
+        service = new StaffServiceImpl(commandGateway, staffViewRepository, authService);
     }
 
-    private static CreateStaffRequest request() {
-        return new CreateStaffRequest("Nguyen Van A", "a@example.com", "0900000000",
-                "Bac si noi tong quat", null, 0, "chu-ky", "dept-1", "bsa", "MatKhau@123");
+    private static CreateStaffInput request() {
+        return new CreateStaffInput("Nguyen Van A", "a@example.com", "0900000000",
+                "Bac si noi tong quat", null, 0, "chu-ky", "dept-1", "MatKhau@123");
     }
 
     @Test
-    @DisplayName("C8: the password lives ONLY in CreateAccountCommand, never in CreateStaffCommand")
-    void passwordOnlyTravelsInTheAccountCommand() {
+    @DisplayName("The password reaches only the account service, never a command that could be stored")
+    void passwordOnlyTravelsToTheAccountService() {
         service.createStaff(request()).join();
 
-        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
-        verify(commandGateway, Mockito.atLeast(2)).send(captor.capture());
+        ArgumentCaptor<CreateStaffCommand> staffCaptor = ArgumentCaptor.forClass(CreateStaffCommand.class);
+        verify(commandGateway).send(staffCaptor.capture());
+        ArgumentCaptor<CreateAccountInput> accountCaptor = ArgumentCaptor.forClass(CreateAccountInput.class);
+        verify(authService).registerAccount(accountCaptor.capture());
 
-        CreateStaffCommand staffCommand = captor.getAllValues().stream()
-                .filter(CreateStaffCommand.class::isInstance).map(CreateStaffCommand.class::cast)
-                .findFirst().orElseThrow();
-        CreateAccountCommand accountCommand = captor.getAllValues().stream()
-                .filter(CreateAccountCommand.class::isInstance).map(CreateAccountCommand.class::cast)
-                .findFirst().orElseThrow();
-
-        assertThat(staffCommand.toString())
+        assertThat(staffCaptor.getValue().toString())
                 .as("the password must not appear on the path leading to the event store")
                 .doesNotContain("MatKhau@123");
-        assertThat(accountCommand.getPassword()).isEqualTo("MatKhau@123");
+        assertThat(accountCaptor.getValue().password()).isEqualTo("MatKhau@123");
     }
 
     @Test
-    @DisplayName("C8: staff is created FIRST, account SECOND")
+    @DisplayName("Staff is created first, account second")
     void createsStaffBeforeAccount() {
         service.createStaff(request()).join();
 
-        InOrder order = Mockito.inOrder(commandGateway);
+        InOrder order = Mockito.inOrder(commandGateway, authService);
         order.verify(commandGateway).send(any(CreateStaffCommand.class));
-        order.verify(commandGateway).send(any(CreateAccountCommand.class));
+        order.verify(authService).registerAccount(any(CreateAccountInput.class));
     }
 
     @Test
-    @DisplayName("C8: staff creation fails -> no orphan account is created")
+    @DisplayName("A failed staff creation leaves no orphan account")
     void doesNotCreateAnAccountWhenStaffCreationFails() {
         when(commandGateway.send(any(CreateStaffCommand.class)))
                 .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("db loi")));
 
         assertThat(catchThrowable(() -> service.createStaff(request()).join())).isNotNull();
 
-        verify(commandGateway, never()).send(any(CreateAccountCommand.class));
+        verify(authService, never()).registerAccount(any());
     }
 
     @Test
-    @DisplayName("The account is linked to the right staffId and role")
+    @DisplayName("The account is linked to the staff member it belongs to, and its login name is their email")
     void accountIsLinkedToTheStaffMember() {
         String staffId = service.createStaff(request()).join();
 
-        ArgumentCaptor<CreateAccountCommand> captor = ArgumentCaptor.forClass(CreateAccountCommand.class);
-        verify(commandGateway).send(captor.capture());
-        CreateAccountCommand cmd = captor.getValue();
+        ArgumentCaptor<CreateAccountInput> captor = ArgumentCaptor.forClass(CreateAccountInput.class);
+        verify(authService).registerAccount(captor.capture());
 
-        assertThat(cmd.getStaffId()).isEqualTo(staffId);
-        assertThat(cmd.getAccountName()).isEqualTo("bsa");
-        assertThat(cmd.getRole()).isEqualTo("DOCTOR");
-        assertThat(cmd.getAccountId()).isNotBlank();
+        assertThat(captor.getValue().staffId()).isEqualTo(staffId);
+        assertThat(captor.getValue().accountName()).isEqualTo("a@example.com");
+    }
+
+    @Test
+    @DisplayName("The role travels with the staff member, never with the account")
+    void theRoleBelongsToTheStaffRecord() {
+        service.createStaff(request()).join();
+
+        ArgumentCaptor<CreateStaffCommand> staffCaptor = ArgumentCaptor.forClass(CreateStaffCommand.class);
+        verify(commandGateway).send(staffCaptor.capture());
+        assertThat(staffCaptor.getValue().role()).isEqualTo(Role.DOCTOR);
+
+        assertThat(CreateAccountInput.class.getDeclaredFields())
+                .noneMatch(field -> "role".equals(field.getName()));
     }
 
     @Test
@@ -112,6 +121,7 @@ class StaffAccountProvisioningTest {
 
         assertThat(catchThrowable(() -> service.createStaff(request()))).isNotNull();
         verify(commandGateway, never()).send(any());
+        verify(authService, never()).registerAccount(any());
     }
 
     private static Throwable catchThrowable(Runnable runnable) {

@@ -1,0 +1,108 @@
+package com.clinic.c46.platform.archunit;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.Location;
+import com.tngtech.archunit.lang.ArchRule;
+import java.net.URI;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/** Every rule may match nothing, so each case also proves that its fixtures were really imported. */
+class HexagonalRulesTest {
+
+    private static JavaClasses fixtures(String... packages) {
+        JavaClasses classes = new ClassFileImporter().importPackages(packages);
+        assertFalse(classes.isEmpty(), "fixtures were not imported");
+        return classes;
+    }
+
+    private static Location at(String uri) {
+        return Location.of(URI.create(uri));
+    }
+
+    private static String violation(ArchRule rule, JavaClasses classes) {
+        return assertThrows(AssertionError.class, () -> rule.check(classes)).getMessage();
+    }
+
+    @Test
+    @DisplayName("R1 rejects a domain class that depends on infrastructure")
+    void layerDependenciesRejectsDomainToInfrastructure() {
+        String message = violation(HexagonalRules.LAYER_DEPENDENCIES, fixtures("com.clinic.c46.alpha"));
+
+        assertTrue(message.contains("LeakyDomain"), message);
+    }
+
+    @Test
+    @DisplayName("R1 accepts dependencies that point inward")
+    void layerDependenciesAcceptsInwardDependencies() {
+        assertDoesNotThrow(() -> HexagonalRules.LAYER_DEPENDENCIES.check(fixtures("com.clinic.c46.gamma")));
+    }
+
+    @Test
+    @DisplayName("R1 lets the application read read-model projections but not reach into an adapter")
+    void layerDependenciesAllowsProjectionsOnly() {
+        String message = violation(HexagonalRules.LAYER_DEPENDENCIES, fixtures("com.clinic.c46.delta"));
+
+        assertTrue(message.contains("UsesAdapter"), message);
+        assertFalse(message.contains("ReadsProjection"), message);
+    }
+
+    @Test
+    @DisplayName("R8 rejects a dependency on another context's internals")
+    void noCrossContextDependencyRejectsForeignInternals() {
+        String message = violation(HexagonalRules.NO_CROSS_CONTEXT_DEPENDENCY, fixtures("com.clinic.c46.alpha"));
+
+        assertTrue(message.contains("UsesBetaInternal"), message);
+        assertFalse(message.contains("UsesSharedApi"), message);
+    }
+
+    @Test
+    @DisplayName("R8 accepts another context's contract and platform.starter")
+    void noCrossContextDependencyAcceptsContractsAndStarter() {
+        JavaClasses shared = fixtures("com.clinic.c46.alpha.application")
+                .that(DescribedPredicate.describe(
+                        "is UsesSharedApi", (JavaClass type) -> type.getSimpleName().equals("UsesSharedApi")));
+
+        assertFalse(shared.isEmpty(), "UsesSharedApi fixture was not found");
+        assertDoesNotThrow(() -> HexagonalRules.NO_CROSS_CONTEXT_DEPENDENCY.check(shared));
+    }
+
+    @Test
+    @DisplayName("shared modules are excluded whether they are directories or jars, service classes are kept")
+    void excludeSharedModulesFiltersContractsAndStarter() {
+        ExcludeSharedModules option = new ExcludeSharedModules();
+
+        assertTrue(option.includes(
+                at("file:/w/booking-service/target/classes/com/clinic/c46/booking/A.class")));
+        assertFalse(option.includes(
+                at("file:/w/platform-contract/target/classes/com/clinic/c46/platform/contract/B.class")));
+        assertFalse(option.includes(
+                at("jar:file:/m2/identity-contract.jar!/com/clinic/c46/identity/contract/event/C.class")));
+        assertFalse(option.includes(
+                at("jar:file:/m2/platform-starter.jar!/com/clinic/c46/platform/starter/D.class")));
+    }
+
+    @Test
+    @DisplayName("R12 reports each misplaced or non-final class")
+    void namingConventionsReportsEveryViolation() {
+        String message = violation(HexagonalRules.NAMING_CONVENTIONS, fixtures("com.clinic.c46.naming.bad"));
+
+        assertTrue(message.contains("MisplacedAggregate"), message);
+        assertTrue(message.contains("LooseEvent"), message);
+        assertTrue(message.contains("MisplacedQueryHandler"), message);
+    }
+
+    @Test
+    @DisplayName("R12 accepts correctly named and placed classes")
+    void namingConventionsAcceptsConformingClasses() {
+        assertDoesNotThrow(() -> HexagonalRules.NAMING_CONVENTIONS.check(fixtures("com.clinic.c46.naming.good")));
+    }
+}

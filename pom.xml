@@ -21,6 +21,7 @@
     <module>booking-service</module>
     <module>identity-service</module>
     <module>platform-starter</module>
+    <module>platform-archunit</module>
     <module>identity-contract</module>
     <module>booking-contract</module>
     <module>clinical-contract</module>
@@ -41,6 +42,7 @@
     <commons-text.version>1.12.0</commons-text.version>
     <mapstruct.version>1.6.3</mapstruct.version>
     <aws-sdk.version>2.40.7</aws-sdk.version>
+    <archunit.version>1.4.1</archunit.version>
     <!-- lombok.version comes from the Spring Boot BOM so the CLI -Dlombok.version override still applies -->
   </properties>
 
@@ -120,6 +122,11 @@
         <groupId>software.amazon.awssdk</groupId>
         <artifactId>s3</artifactId>
         <version>${aws-sdk.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.tngtech.archunit</groupId>
+        <artifactId>archunit-junit5</artifactId>
+        <version>${archunit.version}</version>
       </dependency>
     </dependencies>
   </dependencyManagement>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.clinic.c46</groupId>
+        <artifactId>c46-system</artifactId>
+        <version>1.0.0</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+    <artifactId>platform-archunit</artifactId>
+    <version>0.0.1-SNAPSHOT</version>
+    <name>platform-archunit</name>
+    <description>Architecture rules (hexagonal layout, context boundaries) that every service applies in its own test</description>
+
+    <!--
+      Rules are matched by package and type name only, so this module deliberately has no dependency on Spring,
+      Axon or JPA: a service test pulls it in with test scope and the rules never touch the service classpath.
+    -->
+    <dependencies>
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

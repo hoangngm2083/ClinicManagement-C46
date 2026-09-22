@@ -1,5 +1,6 @@
 package com.clinic.c46.booking.billing.infrastructure.adapter.payment;
 
+import com.clinic.c46.booking.billing.application.dto.WebhookResult;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.clinic.c46.booking.billing.infrastructure.config.payment.vnpay.VNPayConfig;

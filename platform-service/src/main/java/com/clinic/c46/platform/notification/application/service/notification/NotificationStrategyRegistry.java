@@ -1,5 +1,6 @@
 package com.clinic.c46.platform.notification.application.service.notification;
 
+import com.clinic.c46.platform.notification.application.port.out.NotificationStrategy;
 import com.clinic.c46.platform.notification.domain.event.NotificationEvent;
 import com.clinic.c46.platform.notification.domain.valueObject.NotificationChannel;
 import lombok.extern.slf4j.Slf4j;

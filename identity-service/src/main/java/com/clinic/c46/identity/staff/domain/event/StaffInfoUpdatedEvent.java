@@ -1,6 +1,6 @@
 package com.clinic.c46.identity.staff.domain.event;
 
-import com.clinic.c46.identity.staff.domain.enums.Role;
+import com.clinic.c46.identity.contract.enums.Role;
 import lombok.Builder;
 
 @Builder

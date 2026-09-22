@@ -1,9 +1,10 @@
 package com.clinic.c46.booking.catalog.application.service.impl;
 
+import org.axonframework.config.ProcessingGroup;
 import com.clinic.c46.platform.contract.command.UploadCsvFileCommand;
 import com.clinic.c46.platform.contract.event.CsvFileUploadedEvent;
 import com.clinic.c46.booking.catalog.application.dto.RowResult;
-import com.clinic.c46.booking.catalog.application.service.BulkImportService;
+import com.clinic.c46.booking.catalog.application.port.in.BulkImportService;
 import com.clinic.c46.booking.catalog.application.template.impl.BulkImportTemplateImpl;
 import com.clinic.c46.booking.catalog.domain.command.CreateBulkImportCommand;
 import com.clinic.c46.booking.catalog.domain.command.UpdateBulkImportStatusCommand;
@@ -25,6 +26,7 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 @Slf4j
+@ProcessingGroup("com.clinic.c46.booking.catalog.application.service.impl")
 public class BulkImportServiceImpl implements BulkImportService {
 
     private final CommandGateway commandGateway;

@@ -1,7 +1,6 @@
 package com.clinic.c46.booking.catalog.application.strategy;
 
 import org.axonframework.commandhandling.gateway.CommandGateway;
-import org.axonframework.queryhandling.QueryGateway;
 
 import java.util.List;
 import java.util.Map;
@@ -37,13 +36,12 @@ public interface BulkOpsStrategy {
     Set<String> extractForeignKeys(List<Map<String, String>> rows);
 
     /**
-     * Validates foreign keys in batch using query gateway.
+     * Validates foreign keys in batch; each strategy knows where its own foreign keys live.
      *
-     * @param foreignKeys  Set of foreign key IDs to validate
-     * @param queryGateway QueryGateway for sending queries
+     * @param foreignKeys Set of foreign key IDs to validate
      * @return Map of foreign key ID to existence status (true if exists)
      */
-    Map<String, Boolean> validateForeignKeys(Set<String> foreignKeys, QueryGateway queryGateway);
+    Map<String, Boolean> validateForeignKeys(Set<String> foreignKeys);
 
     /**
      * Processes a single row by dispatching appropriate command (create or update).

@@ -98,6 +98,29 @@ phải giữ nguyên, nếu không saga không serialize được. Đừng "dọ
 **B10. `@Retryable` + `TransientDataNotReadyException`** trong các projection (Booking `MedicalPackageProjection`)
 đang được dùng như cơ chế chờ đồng bộ giữa service. Giữ nguyên ở bước 1–2; chỉ xử lý ở bước 3 nếu có yêu cầu riêng.
 
+**B11. Freeze store của ArchUnit lưu kèm số dòng** (`… in (AuthServiceImpl.java:39)`). Sửa bất kỳ file nào
+đang có vi phạm đóng băng là lệch số dòng ⇒ báo vi phạm **mới** dù không thêm gì. Chữa bằng cách **vá vi phạm
+của file đó**, không phải ghi lại store. Xem `05-…#B11`.
+
+**B12. Class do IDE biên dịch trong `target/` gây đỏ giả.** ECJ đặt tên lambda `lambda$0`, javac đặt
+`lambda$<method>$0`; ArchUnit chỉ quy vi phạm trong lambda về method bao ngoài với tên kiểu javac. Luôn
+`mvn clean` trước khi tin một rule freeze bị đỏ, và **không commit diff `archunit_store` từ lần chạy không
+clean** — `FreezingArchRule` tự xoá dòng cũ khỏi store.
+
+Triệu chứng không chỉ là rule đỏ: đã gặp một lần `mvn clean test` cả reactor chết ở `booking-service` với
+**`package com.clinic.c46.booking.…domain.command does not exist`** cho chính package main của nó, trong khi
+`target/classes` có đủ class. Chạy lại đúng lệnh đó thì xanh. Gặp `does not exist` cho package của chính
+module đang build thì chạy lại trước, đừng đi sửa import.
+
+**B13. `SecurityContext` không tự qua được thread của bus.** Nó là ThreadLocal, và handler chạy trên thread khác,
+thường ở process khác. Đã xử lý bằng một cặp interceptor chuyển danh tính thành metadata của command/query rồi
+dựng lại `Authentication` ở đầu nhận (`05-…#8.8`). Hai điều còn phải nhớ: **event không được gắn metadata này**
+(replay sẽ chạy với quyền của người đã gây ra chuyện từ nhiều năm trước), và **message không có metadata `auth-actor`
+thì ở lại anonymous** — fail closed, đừng "sửa" bằng cách coi vắng metadata là system.
+
+**B14. Cửa sổ "event store rỗng" đang mở.** Đổi package/processing group, đổi shape event, xoá aggregate hiện
+miễn phí. Cửa sổ đóng ngay khi có dữ liệu thật — mọi việc động tới event nên làm trước thời điểm đó.
+
 ---
 
 ## C. Bẫy Spring khi gộp service

@@ -1,11 +1,12 @@
 package com.clinic.c46.clinical.workflow.application.service.queue;
 
+import com.clinic.c46.clinical.workflow.application.port.in.QueueService;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
-import com.clinic.c46.identity.contract.query.ExistsStaffByIdQuery;
+import com.clinic.c46.clinical.workflow.application.port.out.StaffDirectory;
 import com.clinic.c46.clinical.workflow.application.dto.QueueItemDto;
 import com.clinic.c46.clinical.workflow.application.dto.QueueItemResponse;
 import com.clinic.c46.clinical.workflow.application.query.*;
-import com.clinic.c46.clinical.workflow.application.service.websocket.WebSocketNotifier;
+import com.clinic.c46.clinical.workflow.application.port.out.WebSocketNotifier;
 import com.clinic.c46.clinical.workflow.domain.command.ApproveAdditionalServicesCommand;
 import com.clinic.c46.clinical.workflow.domain.command.TakeNextItemCommand;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +28,7 @@ public class QueueServiceImpl implements QueueService {
     private final CommandGateway commandGateway;
     private final QueryGateway queryGateway;
     private final WebSocketNotifier webSocketNotifier;
+    private final StaffDirectory staffDirectory;
 
     @Override
     public void requestGetQueueItem(String doctorId, String queueId) {
@@ -101,12 +103,9 @@ public class QueueServiceImpl implements QueueService {
 
     }
 
+    /** Inverted on purpose: every caller asks "is this staff id unknown?" before refusing the request. */
     private boolean isStaffExisted(String staffId) {
-        Boolean isStaffExisted = queryGateway.query(new ExistsStaffByIdQuery(staffId),
-                ResponseTypes.instanceOf(Boolean.class))
-                .join();
-
-        return Boolean.FALSE.equals(isStaffExisted);
+        return !staffDirectory.exists(staffId);
     }
 
     private void handleException(String staffId, Throwable throwable) {

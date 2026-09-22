@@ -4,11 +4,11 @@ import com.clinic.c46.booking.catalog.application.strategy.BulkOpsStrategy;
 import com.clinic.c46.booking.catalog.domain.command.CreateMedicalPackageCommand;
 import com.clinic.c46.booking.catalog.domain.command.UpdateMedicalPackageInfoCommand;
 import com.clinic.c46.booking.catalog.domain.command.UpdateMedicalPackagePriceCommand;
-import com.clinic.c46.booking.catalog.domain.query.GetExistingMedicalServiceIdsQuery;
+import com.clinic.c46.booking.catalog.application.port.out.MedicalServiceViewRepository;
+import com.clinic.c46.booking.catalog.infrastructure.adapter.persistence.jpa.projection.MedicalServiceView;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.axonframework.commandhandling.gateway.CommandGateway;
-import org.axonframework.messaging.responsetypes.ResponseTypes;
-import org.axonframework.queryhandling.QueryGateway;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -17,7 +17,10 @@ import java.util.stream.Collectors;
 
 @Component
 @Slf4j
+@RequiredArgsConstructor
 public class MedicalPackageBulkStrategy implements BulkOpsStrategy {
+
+    private final MedicalServiceViewRepository medicalServiceViewRepository;
 
     private static final String[] HEADERS = {"id", "name", "description", "serviceIds", "price", "image"};
 
@@ -82,16 +85,16 @@ public class MedicalPackageBulkStrategy implements BulkOpsStrategy {
     }
 
     @Override
-    public Map<String, Boolean> validateForeignKeys(Set<String> foreignKeys, QueryGateway queryGateway) {
+    public Map<String, Boolean> validateForeignKeys(Set<String> foreignKeys) {
         if (foreignKeys.isEmpty()) {
             return Map.of();
         }
 
-        GetExistingMedicalServiceIdsQuery query = GetExistingMedicalServiceIdsQuery.builder()
-                .serviceIds(foreignKeys)
-                .build();
-
-        List<String> existingIds = queryGateway.query(query, ResponseTypes.multipleInstancesOf(String.class)).join();
+        // Same area, same database: the services being referenced are read directly, not asked for over the bus.
+        List<String> existingIds = medicalServiceViewRepository.findAllById(foreignKeys)
+                .stream()
+                .map(MedicalServiceView::getId)
+                .toList();
 
         return foreignKeys.stream()
                 .collect(Collectors.toMap(

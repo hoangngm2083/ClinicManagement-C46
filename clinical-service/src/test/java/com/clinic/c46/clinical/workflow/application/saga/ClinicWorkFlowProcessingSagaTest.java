@@ -5,7 +5,7 @@ import com.clinic.c46.booking.contract.command.CreateInvoiceCommand;
 import com.clinic.c46.clinical.contract.event.ExaminationCreatedEvent;
 import com.clinic.c46.booking.contract.event.InvoiceCreatedEvent;
 import com.clinic.c46.clinical.workflow.application.dto.ServiceRepDto;
-import com.clinic.c46.clinical.workflow.application.service.websocket.WebSocketNotifier;
+import com.clinic.c46.clinical.workflow.application.port.out.WebSocketNotifier;
 import com.clinic.c46.clinical.workflow.domain.command.CreateQueueItemCommand;
 import com.clinic.c46.clinical.workflow.domain.event.ClinicWorkFlowFailedEvent;
 import com.clinic.c46.clinical.workflow.domain.event.MedicalFormCreatedEvent;
@@ -44,6 +44,7 @@ class ClinicWorkFlowProcessingSagaTest {
     private static final String EXAM_ID = "exam-1";
     private static final String SERVICE_ID = "svc-1";
     private static final String DEPARTMENT_ID = "dept-1";
+    private static final String RECEPTIONIST_ID = "staff-le-tan-1";
 
     private SagaTestFixture<ClinicWorkFlowProcessingSaga> fixture;
     private QueryGateway queryGateway;
@@ -84,7 +85,8 @@ class ClinicWorkFlowProcessingSagaTest {
         return MedicalFormCreatedEvent.builder()
                 .medicalFormId(MEDICAL_FORM_ID).patientId(PATIENT_ID)
                 .invoiceId(INVOICE_ID).examinationId(EXAM_ID)
-                .packageIds(Set.of("pkg-1")).status("CREATED").build();
+                .packageIds(Set.of("pkg-1")).status("CREATED")
+                .createdByStaffId(RECEPTIONIST_ID).build();
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -106,13 +108,14 @@ class ClinicWorkFlowProcessingSagaTest {
     }
 
     @Test
-    @DisplayName("Invoice created -> send CreateExaminationCommand")
+    @DisplayName("Invoice created -> send CreateExaminationCommand carrying the form and the receptionist")
     void createsExaminationAfterInvoice() {
         fixture.givenAPublished(formCreated())
                 .whenPublishingA(InvoiceCreatedEvent.builder()
                         .invoiceId(INVOICE_ID).medicalFormId(MEDICAL_FORM_ID).snapshotPrice(null).build())
                 .expectDispatchedCommands(CreateExaminationCommand.builder()
-                        .examinationId(EXAM_ID).patientId(PATIENT_ID).build());
+                        .examinationId(EXAM_ID).patientId(PATIENT_ID).medicalFormId(MEDICAL_FORM_ID)
+                        .createdByStaffId(RECEPTIONIST_ID).build());
     }
 
     @Test

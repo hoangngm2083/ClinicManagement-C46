@@ -1,8 +1,8 @@
 package com.clinic.c46.booking.appointment.application.scheduler;
 
-import com.clinic.c46.booking.appointment.application.repository.AppointmentViewRepository;
+import com.clinic.c46.booking.appointment.application.port.out.AppointmentViewRepository;
 import com.clinic.c46.booking.appointment.domain.enums.AppointmentState;
-import com.clinic.c46.booking.appointment.domain.view.AppointmentView;
+import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.AppointmentView;
 import com.clinic.c46.platform.contract.command.RemindAppointmentCommand;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.junit.jupiter.api.AfterEach;

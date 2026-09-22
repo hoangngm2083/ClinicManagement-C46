@@ -1,5 +1,6 @@
 package com.clinic.c46.clinical.workflow.application.saga;
 
+import org.axonframework.config.ProcessingGroup;
 import com.clinic.c46.clinical.examination.domain.command.CompleteExaminationCommand;
 import com.clinic.c46.clinical.examination.domain.command.CreateExaminationCommand;
 import com.clinic.c46.booking.contract.command.CreateInvoiceCommand;
@@ -7,11 +8,11 @@ import com.clinic.c46.clinical.contract.event.ExaminationCompletedEvent;
 import com.clinic.c46.clinical.contract.event.ExaminationCreatedEvent;
 import com.clinic.c46.booking.contract.event.InvoiceCreatedEvent;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
-import com.clinic.c46.booking.contract.query.GetAppointmentByPatientIdAndDateQuery;
+import com.clinic.c46.clinical.workflow.application.port.out.AppointmentLookup;
 import com.clinic.c46.clinical.contract.query.GetQueueSizeQuery;
 import com.clinic.c46.clinical.workflow.application.dto.ServiceRepDto;
 import com.clinic.c46.clinical.workflow.application.query.GetAllServicesOfPackagesQuery;
-import com.clinic.c46.clinical.workflow.application.service.websocket.WebSocketNotifier;
+import com.clinic.c46.clinical.workflow.application.port.out.WebSocketNotifier;
 import com.clinic.c46.clinical.workflow.domain.aggregate.QueueItemAggregate;
 import com.clinic.c46.clinical.workflow.domain.aggregate.QueueItemType;
 import com.clinic.c46.clinical.workflow.domain.command.CompleteMedicalFormCommand;
@@ -59,6 +60,7 @@ import java.util.*;
 @Getter
 @Setter
 @JsonIgnoreProperties(ignoreUnknown = true)
+@ProcessingGroup("ClinicWorkFlowProcessingSagaProcessor")
 public class ClinicWorkFlowProcessingSaga {
 
     /** Max attempts to create a queue item. */
@@ -85,11 +87,15 @@ public class ClinicWorkFlowProcessingSaga {
     @Autowired
     @JsonIgnore
     private transient EventGateway eventGateway;
+    @Autowired
+    @JsonIgnore
+    private transient AppointmentLookup appointmentLookup;
 
     private String medicalFormId;
     private String patientId;
     private String invoiceId;
     private String examinationId;
+    private String createdByStaffId;
     private String queueItemProcessingId;
     // TRONG PHẦN KHAI BÁO BIẾN
     private PriorityQueue<ServiceRepDto> requestServiceSorted = new PriorityQueue<>();
@@ -111,6 +117,7 @@ public class ClinicWorkFlowProcessingSaga {
         this.patientId = event.patientId();
         this.invoiceId = event.invoiceId();
         this.examinationId = event.examinationId();
+        this.createdByStaffId = event.createdByStaffId();
 
         // Safety net: if a step hangs silently this deadline fails the workflow instead of
         // leaving the form stuck forever.
@@ -133,15 +140,7 @@ public class ClinicWorkFlowProcessingSaga {
         // Find appointment by patientId and today's date to get snapshotPrice
         BigDecimal snapshotPrice = null;
         try {
-            GetAppointmentByPatientIdAndDateQuery appointmentQuery = GetAppointmentByPatientIdAndDateQuery.builder()
-                    .patientId(this.patientId)
-                    .date(LocalDate.now())
-                    .build();
-
-            Optional<com.clinic.c46.booking.contract.dto.AppointmentDetailsDto> appointmentOpt =
-                    queryGateway.query(appointmentQuery,
-                            ResponseTypes.optionalInstanceOf(com.clinic.c46.booking.contract.dto.AppointmentDetailsDto.class))
-                    .join();
+            var appointmentOpt = appointmentLookup.findByPatientAndDate(this.patientId, LocalDate.now());
 
             if (appointmentOpt.isPresent()) {
                 snapshotPrice = appointmentOpt.get().getSnapshotPrice();
@@ -189,6 +188,8 @@ public class ClinicWorkFlowProcessingSaga {
         CreateExaminationCommand examCommand = CreateExaminationCommand.builder()
                 .patientId(this.patientId)
                 .examinationId(this.examinationId)
+                .medicalFormId(this.medicalFormId)
+                .createdByStaffId(this.createdByStaffId)
                 .build();
 
         this.sendCmd(examCommand);

@@ -1,5 +1,6 @@
 package com.clinic.c46.booking.billing.application.handler;
 
+import org.axonframework.config.ProcessingGroup;
 import com.clinic.c46.platform.contract.command.SendInvoiceEmailCommand;
 import com.clinic.c46.booking.contract.dto.InvoiceDetailsDto;
 import com.clinic.c46.booking.contract.event.TransactionCompletedEvent;
@@ -21,6 +22,7 @@ import java.util.UUID;
 @Slf4j
 @RequiredArgsConstructor
 @Service
+@ProcessingGroup("com.clinic.c46.booking.billing.application.handler")
 public class PaymentEventHandler {
     private final CommandGateway commandGateway;
     private final QueryGateway queryGateway;

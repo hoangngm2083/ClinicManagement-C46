@@ -1,133 +1,99 @@
 package com.clinic.c46.identity.auth.application.service;
 
-import com.clinic.c46.identity.auth.application.repository.AccountRepository;
-import com.clinic.c46.identity.auth.domain.entity.Account;
-import com.clinic.c46.identity.auth.infrastructure.adapter.in.web.dto.AccountInfoResponse;
-import com.clinic.c46.identity.auth.infrastructure.adapter.in.web.dto.AuthResponse;
-import com.clinic.c46.identity.auth.infrastructure.adapter.in.web.dto.CreateAccountRequest;
-import com.clinic.c46.identity.auth.infrastructure.adapter.in.web.dto.LoginRequest;
-import com.clinic.c46.identity.auth.infrastructure.security.JwtService;
+import com.clinic.c46.identity.auth.application.dto.AccountInfo;
+import com.clinic.c46.identity.auth.application.dto.CreateAccountInput;
+import com.clinic.c46.identity.auth.application.dto.IssuedTokens;
+import com.clinic.c46.identity.auth.application.dto.LoginInput;
+import com.clinic.c46.identity.auth.application.port.in.AuthService;
+import com.clinic.c46.identity.auth.application.port.out.AccountRepository;
+import com.clinic.c46.identity.auth.application.port.out.TokenIssuer;
+import com.clinic.c46.identity.auth.domain.command.CreateAccountCommand;
+import com.clinic.c46.identity.auth.domain.service.PasswordHasher;
+import com.clinic.c46.identity.auth.infrastructure.adapter.persistence.jpa.projection.Account;
+import com.clinic.c46.identity.contract.enums.Role;
+import com.clinic.c46.identity.staff.application.port.in.StaffRoles;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class AuthServiceImpl implements AuthService {
-    
+
+    private final CommandGateway commandGateway;
     private final AccountRepository accountRepository;
-    private final PasswordEncoder passwordEncoder;
-    private final JwtService jwtService;
-    
+    private final PasswordHasher passwordHasher;
+    private final TokenIssuer tokenIssuer;
+    private final StaffRoles staffRoles;
+
     @Override
-    @Transactional
-    public AuthResponse createAccount(CreateAccountRequest request) {
-        // Check if account already exists
-        if (accountRepository.existsByAccountName(request.getAccountName())) {
-            throw new IllegalArgumentException("Account name already exists");
-        }
-        
-        // Create new account
-        Account account = Account.builder()
-                .accountName(request.getAccountName())
-                .password(passwordEncoder.encode(request.getPassword()))
-                .staffId(request.getStaffId())
-                .role(request.getRole() != null ? request.getRole() : "USER")
-                .build();
-        
-        Account savedAccount = accountRepository.save(account);
-        
-        log.info("Account created successfully: {}", savedAccount.getAccountName());
-        
-        // Generate tokens
-        String accessToken = jwtService.generateAccessToken(
-                savedAccount.getAccountName(), 
-                savedAccount.getAccountId(),
-                savedAccount.getStaffId(),
-                savedAccount.getRole()
-        );
-        String refreshToken = jwtService.generateRefreshToken(savedAccount.getAccountName());
-        
-        return AuthResponse.builder()
-                .token(accessToken)
-                .refreshToken(refreshToken)
-                .build();
+    public void registerAccount(CreateAccountInput input) {
+        commandGateway.sendAndWait(CreateAccountCommand.builder()
+                .accountName(input.accountName())
+                .password(input.password())
+                .staffId(input.staffId())
+                .build());
+
+        log.info("Account requested for: {}", input.accountName());
     }
-    
+
     @Override
-    public AuthResponse login(LoginRequest request) {
-        // Find account
-        Account account = accountRepository.findByAccountNameAndIsDeletedFalse(request.getAccountName())
+    public IssuedTokens login(LoginInput input) {
+        Account account = accountRepository.findByAccountNameAndIsDeletedFalse(input.accountName())
                 .orElseThrow(() -> new IllegalArgumentException("Invalid credentials"));
-        
-        // Verify password
-        if (!passwordEncoder.matches(request.getPassword(), account.getPassword())) {
+
+        if (!passwordHasher.matches(input.password(), account.getPassword())) {
             throw new IllegalArgumentException("Invalid credentials");
         }
-        
+
         log.info("User logged in successfully: {}", account.getAccountName());
-        
-        // Generate tokens
-        String accessToken = jwtService.generateAccessToken(
-                account.getAccountName(),
-                account.getAccountId(),
-                account.getStaffId(),
-                account.getRole()
-        );
-        String refreshToken = jwtService.generateRefreshToken(account.getAccountName());
-        
-        return AuthResponse.builder()
-                .token(accessToken)
-                .refreshToken(refreshToken)
-                .build();
+
+        return tokensFor(account);
     }
-    
+
     @Override
-    public AuthResponse refreshToken(String refreshToken) {
-        // Extract username from refresh token
-        String accountName = jwtService.extractUsername(refreshToken);
-        
-        // Validate token
-        if (!jwtService.validateToken(refreshToken, accountName)) {
-            throw new IllegalArgumentException("Invalid refresh token");
-        }
-        
-        // Find account
+    public IssuedTokens refreshToken(String refreshToken) {
+        String accountName = tokenIssuer.accountNameOfValidRefreshToken(refreshToken)
+                .orElseThrow(() -> new IllegalArgumentException("Invalid refresh token"));
+
         Account account = accountRepository.findByAccountNameAndIsDeletedFalse(accountName)
                 .orElseThrow(() -> new IllegalArgumentException("Account not found"));
-        
+
         log.info("Token refreshed for user: {}", accountName);
-        
-        // Generate new access token
-        String newAccessToken = jwtService.generateAccessToken(
-                account.getAccountName(),
-                account.getAccountId(),
-                account.getStaffId(),
-                account.getRole()
-        );
-        
-        return AuthResponse.builder()
-                .token(newAccessToken)
-                .refreshToken(refreshToken)
-                .build();
+
+        // The role is read again rather than copied out of the old token, so a change of role takes
+        // effect on the next refresh instead of lasting as long as the session.
+        return new IssuedTokens(accessTokenFor(account), refreshToken);
     }
-    
+
     @Override
-    public AccountInfoResponse getCurrentAccount(String accountName) {
-        // Find account
+    public AccountInfo getCurrentAccount(String accountName) {
         Account account = accountRepository.findByAccountNameAndIsDeletedFalse(accountName)
                 .orElseThrow(() -> new IllegalArgumentException("Account not found"));
-        
+
         log.info("Retrieved account info for: {}", accountName);
-        
-        return AccountInfoResponse.builder()
-                .accountId(account.getAccountId())
-                .accountName(account.getAccountName())
-                .staffId(account.getStaffId())
-                .role(account.getRole())
-                .build();
+
+        return new AccountInfo(account.getAccountId(), account.getAccountName(), account.getStaffId(),
+                roleOf(account));
+    }
+
+    private IssuedTokens tokensFor(Account account) {
+        return new IssuedTokens(accessTokenFor(account), tokenIssuer.refreshTokenFor(account.getAccountName()));
+    }
+
+    private String accessTokenFor(Account account) {
+        return tokenIssuer.accessTokenFor(account.getAccountName(), account.getAccountId(), account.getStaffId(),
+                roleOf(account));
+    }
+
+    /**
+     * An account has no role of its own: it borrows the one of the staff member it belongs to. An
+     * account with no staff link therefore carries no authority at all, which is the safe answer.
+     */
+    private Role roleOf(Account account) {
+        return staffRoles.roleOf(account.getStaffId())
+                .orElse(null);
     }
 }

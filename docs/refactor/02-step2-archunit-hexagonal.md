@@ -7,6 +7,10 @@ Nhánh: `refactor/step2-hexagonal`
 Mục tiêu: **một layout duy nhất cho 4 service**, có port thật, và ArchUnit giữ nó không trôi.
 Không đổi hành vi, không đổi API.
 
+> ⚠️ **Layout đích ở mục dưới đã bị `05-step2.5-layout-read-side-authorization.md` thay thế** (adapter chia
+> theo công nghệ, bỏ `in`/`out`, read side phân tầng). Phần còn lại của tài liệu này — bẫy processing group,
+> S2.1 đến S2.4, bảng rule R1–R12 — vẫn là lịch sử đúng của bước 2.
+
 ---
 
 ## Layout chuẩn (đích)
@@ -30,12 +34,15 @@ com.clinic.c46.<context>[.<module>]
     ├── adapter/in/ws/                       # WebSocket (clinical)
     ├── adapter/out/axon/                    # implement port/out bằng Command/QueryGateway
     ├── adapter/out/persistence/             # implement port/out bằng JPA
-    ├── persistence/{projection,projector,repository}   # @Entity read model + Spring Data + @EventHandler
+    ├── persistence/{projection,projector}   # @Entity read model + @EventHandler (Spring Data repositories: application/port/out, F78)
     └── config/
 ```
 
-Khác biệt so với hiện trạng: `@Entity` rời khỏi `domain/view`; Spring Data repository rời khỏi
-`application/repository`; application service gọi **port**, không gọi thẳng `CommandGateway`/`QueryGateway`.
+Khác biệt so với hiện trạng: `@Entity` rời khỏi `domain/view` sang `infrastructure/persistence/projection`;
+Spring Data repository chuyển từ `application/repository` sang `application/port/out` (là interface application sở hữu,
+Spring chỉ cấp implementation, FINDINGS F78) và R1 cho phép application đọc `persistence/projection`.
+`CommandGateway`/`QueryGateway`/`EventGateway` được dùng thẳng ở `application` và `infrastructure` (chỉ cấm ở `domain`, R9); port chỉ tạo khi tên nó nói lên ý nghĩa nghiệp vụ, không tạo chỉ để bọc
+gateway (FINDINGS F70).
 
 ---
 
@@ -77,11 +84,11 @@ Cung cấp `HexagonalRules` với các rule nhận tham số `basePackage`:
 | R2 | `domainIsPersistenceFree` | class trong `..domain..` không import `jakarta.persistence..`, `org.springframework.data..`, `org.hibernate..` |
 | R3 | `domainIsWebFree` | `..domain..` không import `org.springframework.web..`, `jakarta.servlet..` |
 | R4 | `applicationIsWebFree` | `..application..` không import `org.springframework.web..` |
-| R5 | `springDataRepositoriesLiveInInfrastructure` | class kế thừa `org.springframework.data.repository.Repository` chỉ nằm trong `..infrastructure..` |
+| R5 | `springDataRepositoriesArePorts` | class kế thừa `org.springframework.data.repository.Repository` chỉ nằm trong `..application.port.out..` (F78) |
 | R6 | `entitiesLiveInInfrastructure` | class có `@Entity` chỉ nằm trong `..infrastructure.persistence..` |
 | R7 | `controllersLiveInWebAdapter` | `@RestController` chỉ trong `..infrastructure.adapter.in.web..`, tên kết thúc `Controller` |
 | R8 | `noCrossContextDependency` | `com.clinic.c46.<a>..` không phụ thuộc `com.clinic.c46.<b>..` trừ `com.clinic.c46.<b>.contract..` |
-| R9 | `gatewaysOnlyInAdapters` | `CommandGateway`/`QueryGateway` chỉ được inject trong `..infrastructure.adapter.out..` và `..application.saga..` (saga là ngoại lệ có chủ đích của Axon) |
+| R9 | `gatewaysNotInDomain` | `..domain..` không phụ thuộc `CommandGateway`/`QueryGateway`/`EventGateway`/`CommandBus`/`QueryBus`/`EventBus`; annotation Axon của aggregate và `AggregateLifecycle` vẫn được phép. Các tầng khác dùng gateway thẳng (F70) |
 | R10 | `noFieldInjection` | `@Autowired` trên field bị cấm, **trừ** `..saga..` (Axon yêu cầu field transient) |
 | R11 | `noTransactionalInDomain` | `@Transactional` không xuất hiện trong `..domain..` |
 | R12 | `namingConventions` | `*Aggregate` trong `..domain.aggregate..`, `*Command`/`*Event` là record hoặc final, `*QueryHandler` trong `..application.handler.query..` |
@@ -121,13 +128,11 @@ Thêm `@ProcessingGroup` cho mọi handler của **cả bốn vùng**: `Appointm
 ### Checkpoint 2 — hexagonal layout + ports
 
 1. `git mv domain/view/*` → `infrastructure/persistence/projection/` (giữ nguyên `@Table`, xem TRAPS **C9**).
-2. `git mv application/repository/*` → `infrastructure/persistence/repository/`.
+2. `git mv application/repository/*` → `application/port/out/` (F78; không đưa repository vào `infrastructure`).
 3. `git mv application/listener/*` → `infrastructure/persistence/projector/`.
-4. Tạo `application/port/out`:
-   - `PatientLookupPort` (`boolean exists(String patientId)`, `Optional<PatientDto> findById(...)`)
-   - `AppointmentQueryPort`, `SlotCommandPort`, `NotificationPort`
-   - Adapter tương ứng ở `infrastructure/adapter/out/axon/…` bọc `QueryGateway`/`CommandGateway`.
-5. `BookingServiceImpl` (→ đổi tên `AppointmentApplicationService` nếu muốn) chỉ còn phụ thuộc port.
+4. Port ở `application/port/out` chỉ khi tên nó mang ý nghĩa nghiệp vụ (ví dụ `PatientLookupPort`); **không** tạo
+   port chỉ để bọc `QueryGateway`/`CommandGateway` (F70). Các port cho biên xuyên context làm ở bước 3 (3.6).
+5. `BookingServiceImpl` (→ đổi tên `AppointmentApplicationService` nếu muốn) được giữ `CommandGateway`/`QueryGateway`.
 6. 🔴 `deleteAppointment()` đang gọi thẳng `appointmentViewRepository.deleteById()` — ghi trực tiếp vào read
    model, sai CQRS và sẽ "sống lại" khi replay. Đổi thành command → aggregate → event → projection xoá.
    Đây là **thay đổi hành vi duy nhất được phép** ở bước 2; phải có test đi kèm.
@@ -159,7 +164,7 @@ Sau mỗi service: gỡ dần `FreezingArchRule` store của service đó (xoá 
 - Ghi vào `FINDINGS.md` những vi phạm cố tình giữ lại kèm lý do.
 
 **Definition of Done:** 4 service đều có ArchitectureTest xanh; `grep -rn "@Entity" --include=*.java <service>/src/main/java/**/domain` rỗng;
-`grep -rn "CommandGateway\|QueryGateway" <service>/src/main/java/**/application/service` rỗng.
+`grep -rn "CommandGateway\|QueryGateway" <service>/src/main/java/**/domain` rỗng.
 
 ---
 
@@ -172,7 +177,7 @@ refactor: hexagonal layout enforced by ArchUnit
 
 - platform-archunit: R1-R12, FreezingArchRule cho R1-R7
 - @Entity + Spring Data repository rời khỏi domain/application sang infrastructure
-- application/port/in + port/out; application service không gọi thẳng Command/QueryGateway
+- domain không phụ thuộc gateway/bus của Axon (R9); port chỉ có khi mang ý nghĩa nghiệp vụ
 - @ProcessingGroup tường minh cho mọi handler (token giữ nguyên khi đổi package)
 - deleteAppointment() đi qua command -> aggregate -> event thay vì xoá thẳng read model
 ```

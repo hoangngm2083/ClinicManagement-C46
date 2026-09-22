@@ -1,5 +1,6 @@
 package com.clinic.c46.booking.catalog.application.service;
 
+import com.clinic.c46.booking.catalog.application.port.in.MedicalServiceService;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
 import com.clinic.c46.booking.contract.query.ExistsServiceByIdQuery;
 import com.clinic.c46.booking.catalog.domain.command.CreateMedicalServiceCommand;
@@ -24,6 +25,7 @@ import com.clinic.c46.booking.catalog.application.dto.MedicalServiceExportDTO;
 public class MedicalServiceServiceImpl implements MedicalServiceService {
     private final CommandGateway commandGateway;
     private final QueryGateway queryGateway;
+    private final MedicalServiceViewReader viewReader;
 
     @Override
     public void create(CreateMedicalServiceCommand cmd) {
@@ -87,7 +89,7 @@ public class MedicalServiceServiceImpl implements MedicalServiceService {
 
     @Override
     public java.util.concurrent.CompletableFuture<byte[]> exportServices(com.clinic.c46.booking.catalog.domain.query.GetAllMedicalServicesQuery query) {
-        return queryGateway.query(query, ResponseTypes.multipleInstancesOf(MedicalServiceExportDTO.class))
+        return java.util.concurrent.CompletableFuture.supplyAsync(() -> viewReader.export(query))
             .thenApply(this::generateServiceCsv);
     }
 

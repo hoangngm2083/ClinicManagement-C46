@@ -1,0 +1,11 @@
+package com.clinic.c46.clinical.workflow.application.port.in;
+
+import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
+import com.clinic.c46.clinical.workflow.application.service.medicalForm.dto.CreateMedicalFormDto;
+import jakarta.validation.Valid;
+
+import java.util.concurrent.CompletableFuture;
+
+public interface MedicalFormService {
+    CompletableFuture<String> createMedicalForm(@Valid CreateMedicalFormDto dto) throws ResourceNotFoundException;
+}

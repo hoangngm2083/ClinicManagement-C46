@@ -5,12 +5,14 @@ import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
+import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 import java.util.Base64;
@@ -134,6 +136,45 @@ class JwtAuthenticationFilterTest {
 
         verify(chain).filter(any());
         assertThat(ex.getResponse().getStatusCode()).isNotEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    @DisplayName("A client-supplied X-Auth-* header is removed on a public path, where no token replaces it")
+    void stripsForgedIdentityHeadersOnPublicPaths() {
+        MockServerWebExchange ex = MockServerWebExchange.from(MockServerHttpRequest.get("/api/booking")
+                .header(JwtAuthenticationFilter.USER_ID_HEADER, "admin")
+                .header(JwtAuthenticationFilter.STAFF_ID_HEADER, "staff-victim")
+                .header(JwtAuthenticationFilter.ROLE_HEADER, "ADMIN")
+                .build());
+
+        filter.filter(ex, chain).block();
+
+        ArgumentCaptor<ServerWebExchange> forwarded = ArgumentCaptor.forClass(ServerWebExchange.class);
+        verify(chain).filter(forwarded.capture());
+        assertThat(forwarded.getValue().getRequest().getHeaders())
+                .as("a public path must not be a way to hand a service an identity of your choosing")
+                .doesNotContainKeys(JwtAuthenticationFilter.USER_ID_HEADER,
+                        JwtAuthenticationFilter.STAFF_ID_HEADER, JwtAuthenticationFilter.ROLE_HEADER);
+    }
+
+    @Test
+    @DisplayName("A forged X-Auth-* header is replaced by the identity from the token, never appended to")
+    void forgedIdentityHeadersAreReplacedByTheVerifiedOne() {
+        MockServerWebExchange ex = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/examination")
+                        .header("Authorization", "Bearer " + token("staff-1", "DOCTOR", 60_000L))
+                        .header(JwtAuthenticationFilter.STAFF_ID_HEADER, "staff-victim")
+                        .header(JwtAuthenticationFilter.ROLE_HEADER, "ADMIN")
+                        .build());
+
+        filter.filter(ex, chain).block();
+
+        ArgumentCaptor<ServerWebExchange> forwarded = ArgumentCaptor.forClass(ServerWebExchange.class);
+        verify(chain).filter(forwarded.capture());
+        assertThat(forwarded.getValue().getRequest().getHeaders().get(JwtAuthenticationFilter.STAFF_ID_HEADER))
+                .containsExactly("staff-1");
+        assertThat(forwarded.getValue().getRequest().getHeaders().get(JwtAuthenticationFilter.ROLE_HEADER))
+                .containsExactly("DOCTOR");
     }
 
     // --- duong dan public ------------------------------------------------------

@@ -1,5 +1,6 @@
 package com.clinic.c46.platform.notification.infrastructure.adapter.strategy.email.parser;
 
+import com.clinic.c46.platform.notification.application.port.out.FormTemplateParser;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.extern.slf4j.Slf4j;
 

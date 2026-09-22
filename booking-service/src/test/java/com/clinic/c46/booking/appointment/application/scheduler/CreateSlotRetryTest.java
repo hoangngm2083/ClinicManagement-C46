@@ -1,9 +1,9 @@
 package com.clinic.c46.booking.appointment.application.scheduler;
 
-import com.clinic.c46.booking.appointment.application.repository.MedicalPackageRepViewRepository;
-import com.clinic.c46.booking.appointment.application.repository.SlotViewRepository;
+import com.clinic.c46.booking.appointment.application.port.out.MedicalPackageRepViewRepository;
+import com.clinic.c46.booking.appointment.application.port.out.SlotViewRepository;
 import com.clinic.c46.booking.appointment.domain.command.CreateSlotCommand;
-import com.clinic.c46.booking.appointment.domain.view.MedicalPackageRepView;
+import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.MedicalPackageRepView;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

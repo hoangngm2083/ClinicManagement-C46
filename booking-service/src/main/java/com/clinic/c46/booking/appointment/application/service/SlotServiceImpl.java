@@ -1,11 +1,11 @@
 package com.clinic.c46.booking.appointment.application.service;
 
+import com.clinic.c46.booking.appointment.application.port.in.SlotService;
 import com.clinic.c46.booking.appointment.domain.command.CreateSlotCommand;
 import com.clinic.c46.booking.appointment.domain.command.UpdateSlotMaxQuantityCommand;
 import com.clinic.c46.booking.appointment.domain.query.ExistsMedicalPackageByIdQuery;
 import com.clinic.c46.booking.appointment.domain.query.ExistsSlotByDateShiftPackageQuery;
-import com.clinic.c46.booking.appointment.infrastructure.adapter.in.web.dto.CreateSlotRequest;
-import com.clinic.c46.booking.appointment.infrastructure.adapter.in.web.dto.UpdateSlotMaxQuantityRequest;
+import com.clinic.c46.booking.appointment.application.dto.CreateSlotInput;
 import com.clinic.c46.platform.starter.exception.ResourceExistedException;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -25,12 +25,12 @@ public class SlotServiceImpl implements SlotService {
     private final QueryGateway queryGateway;
 
     @Override
-    public CompletableFuture<String> create(CreateSlotRequest request) {
+    public CompletableFuture<String> create(CreateSlotInput request) {
         String slotId = UUID.randomUUID().toString();
 
         // Check if medical package exists
         ExistsMedicalPackageByIdQuery medicalPackageQuery = ExistsMedicalPackageByIdQuery.builder()
-                .medicalPackageId(request.getMedicalPackageId())
+                .medicalPackageId(request.medicalPackageId())
                 .build();
 
         return queryGateway.query(medicalPackageQuery, ResponseTypes.instanceOf(Boolean.class))
@@ -41,9 +41,9 @@ public class SlotServiceImpl implements SlotService {
 
                     // Check if slot already exists
                     ExistsSlotByDateShiftPackageQuery existsQuery = ExistsSlotByDateShiftPackageQuery.builder()
-                            .date(request.getDate())
-                            .shift(request.getShift())
-                            .medicalPackageId(request.getMedicalPackageId())
+                            .date(request.date())
+                            .shift(request.shift())
+                            .medicalPackageId(request.medicalPackageId())
                             .build();
 
                     return queryGateway.query(existsQuery, ResponseTypes.instanceOf(Boolean.class))
@@ -56,10 +56,10 @@ public class SlotServiceImpl implements SlotService {
                 })
                 .thenCompose(id -> {
                     CreateSlotCommand command = CreateSlotCommand.builder()
-                            .date(request.getDate())
-                            .shift(request.getShift())
-                            .medicalPackageId(request.getMedicalPackageId())
-                            .maxQuantity(request.getMaxQuantity())
+                            .date(request.date())
+                            .shift(request.shift())
+                            .medicalPackageId(request.medicalPackageId())
+                            .maxQuantity(request.maxQuantity())
                             .slotId(id)
                             .build();
                     return commandGateway.send(command).thenApply(v -> id);
@@ -67,10 +67,10 @@ public class SlotServiceImpl implements SlotService {
     }
 
     @Override
-    public CompletableFuture<Void> update(String slotId, UpdateSlotMaxQuantityRequest request) {
+    public CompletableFuture<Void> update(String slotId, int maxQuantity) {
         UpdateSlotMaxQuantityCommand command = UpdateSlotMaxQuantityCommand.builder()
                 .slotId(slotId)
-                .maxQuantity(request.getMaxQuantity())
+                .maxQuantity(maxQuantity)
                 .build();
 
         return commandGateway.send(command);

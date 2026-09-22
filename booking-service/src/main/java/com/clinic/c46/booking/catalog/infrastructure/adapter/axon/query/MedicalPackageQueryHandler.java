@@ -1,0 +1,114 @@
+package com.clinic.c46.booking.catalog.infrastructure.adapter.axon.query;
+
+import com.clinic.c46.booking.contract.dto.MedicalPackagePrice;
+import com.clinic.c46.booking.contract.dto.MedicalPackageDTO;
+import com.clinic.c46.platform.starter.helper.SpecificationBuilder;
+import com.clinic.c46.platform.starter.query.BaseQueryHandler;
+import com.clinic.c46.booking.contract.query.*;
+import com.clinic.c46.booking.catalog.domain.query.GetAllPackagesQuery;
+import com.clinic.c46.booking.catalog.application.dto.MedicalPackageDetailDTO;
+import com.clinic.c46.booking.catalog.application.dto.MedicalPackageExportDTO;
+import com.clinic.c46.booking.catalog.application.dto.MedicalPackagesPagedDto;
+import com.clinic.c46.booking.catalog.application.dto.MedicalServiceDetailsDTO;
+import com.clinic.c46.booking.catalog.application.port.out.MedicalPackageViewRepository;
+import com.clinic.c46.booking.catalog.application.port.out.MedicalServiceViewRepository;
+import com.clinic.c46.booking.catalog.application.service.MedicalPackageViewReader;
+import com.clinic.c46.booking.catalog.infrastructure.adapter.persistence.jpa.projection.MedicalServiceView;
+import lombok.RequiredArgsConstructor;
+import org.axonframework.queryhandling.QueryHandler;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+@org.springframework.transaction.annotation.Transactional(readOnly = true)
+public class MedicalPackageQueryHandler extends BaseQueryHandler {
+
+    private final MedicalPackageViewRepository packageRepo;
+    private final MedicalServiceViewRepository serviceRepo;
+    private final MedicalPackageViewReader viewReader;
+    private final SpecificationBuilder specificationBuilder;
+
+
+    @QueryHandler
+    public MedicalPackagesPagedDto handle(GetAllPackagesQuery q) {
+        return viewReader.page(q);
+    }
+
+    @QueryHandler
+    public List<MedicalPackageExportDTO> handleExport(GetAllPackagesQuery q) {
+        return viewReader.export(q);
+    }
+
+    @QueryHandler
+    public MedicalPackageDetailDTO handle(FindMedicalPackageByIdQuery q) {
+
+        return packageRepo.findById(q.medicalPackageId())
+                .map(view -> MedicalPackageDetailDTO.builder()
+                        .medicalPackageId(view.getId())
+                        .prices(view.getPrices() != null ?
+                                view.getPrices().stream()
+                                        .collect(java.util.stream.Collectors.toMap(
+                                                MedicalPackagePrice::getVersion,
+                                                MedicalPackagePrice::getPrice
+                                        )) : new HashMap<>())
+                        .name(view.getName())
+                        .image(view.getImage())
+                        .description(view.getDescription())
+                        .medicalServices(view.getMedicalServices()
+                                .stream()
+                                .map(serviceView -> MedicalServiceDetailsDTO.builder()
+                                        .name(serviceView.getName())
+                                        .medicalServiceId(serviceView.getId())
+                                        .description(serviceView.getDescription())
+                                        .departmentId(serviceView.getDepartmentId())
+                                        .departmentName(serviceView.getDepartmentName())
+                                        .processingPriority(serviceView.getProcessingPriority())
+                                        .formTemplate(serviceView.getFormTemplate())
+                                        .build())
+                                .toList())
+                        .build())
+                .orElse(null);
+    }
+
+    @QueryHandler
+    public Set<MedicalPackageDTO> handle(GetAllPackagesInIdsQuery q) {
+        return packageRepo.findAllById(q.ids())
+                .stream()
+                .map(view -> {
+                    BigDecimal currentPrice = view.getCurrentPrice();
+                    return MedicalPackageDTO.builder()
+                            .medicalPackageId(view.getId())
+                            .name(view.getName())
+                            .description(view.getDescription())
+                            .image(view.getImage())
+                            .price(currentPrice)
+                            .priceVersion(view.getCurrentPriceVersion())
+                            .build();
+                })
+                .collect(Collectors.toSet());
+    }
+
+    @QueryHandler
+    public Boolean handle(ExistsMedicalPackageByIdQuery query) {
+        return packageRepo.existsById(query.medicalPackageId());
+    }
+
+    @QueryHandler
+    public Boolean handle(ExistsAllServicesByIdsQuery query) {
+        if (query.serviceIds() == null || query.serviceIds().isEmpty()) {
+            return true;
+        }
+        // Find all services by IDs and check if all exist (not deleted)
+        long foundCount = serviceRepo.findAll(specificationBuilder.in("id", List.copyOf(query.serviceIds())))
+                .stream()
+                .filter(service -> !service.isDeleted())
+                .count();
+        return query.serviceIds().size() == foundCount;
+    }
+}

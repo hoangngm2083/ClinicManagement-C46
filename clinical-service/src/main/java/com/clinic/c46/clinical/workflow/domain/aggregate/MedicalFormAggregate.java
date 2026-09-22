@@ -26,6 +26,7 @@ public class MedicalFormAggregate {
     private String examinationId;
     private Set<String> packageIds = new HashSet<>();
     private MedicalFormStatus status;
+    private String createdByStaffId;
 
     @CommandHandler
     public MedicalFormAggregate(CreateMedicalFormCommand cmd) {
@@ -37,6 +38,7 @@ public class MedicalFormAggregate {
                 .examinationId(cmd.examinationId())
                 .packageIds(Set.copyOf(cmd.packageIds()))
                 .status(MedicalFormStatus.CREATED.name())
+                .createdByStaffId(cmd.createdByStaffId())
                 .build());
     }
 
@@ -48,6 +50,7 @@ public class MedicalFormAggregate {
         this.packageIds = Set.copyOf(event.packageIds());
         this.examinationId = event.examinationId();
         this.status = MedicalFormStatus.valueOf(event.status());
+        this.createdByStaffId = event.createdByStaffId();
     }
 
     @CommandHandler

@@ -87,11 +87,12 @@ class JwtTokenVerifierTest {
     // --- token hop le ---------------------------------------------------------
 
     @Test
-    @DisplayName("A valid token yields accountName, staffId and role")
+    @DisplayName("A valid token yields accountName, accountId, staffId and role")
     void acceptsValidToken() {
         assertThat(verifier.verify("Bearer " + validToken()))
                 .hasValueSatisfying(user -> {
                     assertThat(user.accountName()).isEqualTo("bsa");
+                    assertThat(user.accountId()).isEqualTo("1");
                     assertThat(user.staffId()).isEqualTo("staff-1");
                     assertThat(user.role()).isEqualTo("DOCTOR");
                 });

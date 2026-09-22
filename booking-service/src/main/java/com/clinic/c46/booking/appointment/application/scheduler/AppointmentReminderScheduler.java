@@ -1,8 +1,8 @@
 package com.clinic.c46.booking.appointment.application.scheduler;
 
-import com.clinic.c46.booking.appointment.application.repository.AppointmentViewRepository;
+import com.clinic.c46.booking.appointment.application.port.out.AppointmentViewRepository;
 import com.clinic.c46.booking.appointment.domain.enums.AppointmentState;
-import com.clinic.c46.booking.appointment.domain.view.AppointmentView;
+import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.AppointmentView;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;

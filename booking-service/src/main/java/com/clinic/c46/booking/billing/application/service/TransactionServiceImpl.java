@@ -1,7 +1,10 @@
 package com.clinic.c46.booking.billing.application.service;
 
+import com.clinic.c46.booking.billing.application.port.in.TransactionService;
+import com.clinic.c46.booking.billing.application.port.out.PaymentGateway;
+import com.clinic.c46.booking.billing.application.port.out.PaymentGatewayFactory;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
-import com.clinic.c46.identity.contract.query.ExistsStaffByIdQuery;
+import com.clinic.c46.booking.billing.application.port.out.StaffDirectory;
 import com.clinic.c46.booking.billing.application.dto.*;
 import com.clinic.c46.booking.billing.application.query.GetInvoiceByIdQuery;
 import com.clinic.c46.booking.billing.application.query.GetTransactionByIdQuery;
@@ -31,6 +34,7 @@ public class TransactionServiceImpl implements TransactionService {
     private final CommandGateway commandGateway;
     private final QueryGateway queryGateway;
     private final PaymentGatewayFactory paymentGatewayFactory;
+    private final StaffDirectory staffDirectory;
 
     /**
      * Creates a payment transaction for an invoice.
@@ -84,7 +88,7 @@ public class TransactionServiceImpl implements TransactionService {
 
 
     private CompletableFuture<Void> checkStaffExists(String staffId) {
-        return queryGateway.query(new ExistsStaffByIdQuery(staffId), Boolean.class)
+        return staffDirectory.exists(staffId)
                 .thenAccept(isExists -> {
                     if (Boolean.FALSE.equals(isExists)) {
                         throw new ResourceNotFoundException("Nhân viên");

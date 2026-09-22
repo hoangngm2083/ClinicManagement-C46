@@ -1,6 +1,6 @@
 package com.clinic.c46.platform.notification.infrastructure.adapter.strategy.email;
 
-import com.clinic.c46.platform.notification.application.service.notification.NotificationStrategy;
+import com.clinic.c46.platform.notification.application.port.out.NotificationStrategy;
 import com.clinic.c46.platform.notification.domain.event.NotificationEvent;
 import com.clinic.c46.platform.notification.domain.valueObject.NotificationChannel;
 import com.clinic.c46.platform.notification.infrastructure.adapter.strategy.email.sender.EmailSender;

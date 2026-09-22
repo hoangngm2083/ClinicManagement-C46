@@ -56,6 +56,7 @@ public class JwtTokenVerifier {
 
             return Optional.of(new AuthenticatedUser(
                     claims.getSubject(),
+                    asString(claims.get("accountId")),
                     claims.get("staffId", String.class),
                     claims.get("role", String.class)));
 
@@ -65,14 +66,19 @@ public class JwtTokenVerifier {
         }
     }
 
+    private static String asString(Object claim) {
+        return claim == null ? null : String.valueOf(claim);
+    }
+
     /**
      * Identity extracted from a verified token.
      *
      * @param accountName the token subject
+     * @param accountId   surrogate id of the account row; carried for downstream services, not used to authorize
      * @param staffId     staff id; null for accounts not linked to a staff member
      * @param role        role; null on legacy tokens
      */
-    public record AuthenticatedUser(String accountName, String staffId, String role) {
+    public record AuthenticatedUser(String accountName, String accountId, String staffId, String role) {
 
         /** Principal id: prefer staffId because the domain identifies people by staff member. */
         public String principalId() {

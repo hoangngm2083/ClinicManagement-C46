@@ -9,7 +9,7 @@ import com.clinic.c46.clinical.workflow.application.dto.MedicalFormWithExamDetai
 import com.clinic.c46.clinical.workflow.application.dto.MedicalFormWithInvoiceDetailsDto;
 import com.clinic.c46.clinical.workflow.application.dto.QueueItemResponse;
 import com.clinic.c46.clinical.workflow.application.dto.ServiceRepDto;
-import com.clinic.c46.clinical.workflow.application.service.websocket.WebSocketNotifier;
+import com.clinic.c46.clinical.workflow.application.port.out.WebSocketNotifier;
 import com.clinic.c46.clinical.workflow.domain.aggregate.QueueItemType;
 import com.clinic.c46.clinical.workflow.domain.command.CompleteQueueItemCommand;
 import com.clinic.c46.clinical.workflow.domain.event.QueueItemCompletedEvent;

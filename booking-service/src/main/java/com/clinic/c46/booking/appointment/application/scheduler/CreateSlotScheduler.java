@@ -1,8 +1,8 @@
 package com.clinic.c46.booking.appointment.application.scheduler;
 
-import com.clinic.c46.booking.appointment.application.repository.MedicalPackageRepViewRepository;
-import com.clinic.c46.booking.appointment.application.repository.SlotViewRepository;
-import com.clinic.c46.booking.appointment.domain.view.MedicalPackageRepView;
+import com.clinic.c46.booking.appointment.application.port.out.MedicalPackageRepViewRepository;
+import com.clinic.c46.booking.appointment.application.port.out.SlotViewRepository;
+import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.MedicalPackageRepView;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

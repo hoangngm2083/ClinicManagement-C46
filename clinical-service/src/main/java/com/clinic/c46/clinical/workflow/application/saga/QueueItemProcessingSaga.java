@@ -1,5 +1,6 @@
 package com.clinic.c46.clinical.workflow.application.saga;
 
+import org.axonframework.config.ProcessingGroup;
 import com.clinic.c46.clinical.contract.event.ResultAddedEvent;
 import com.clinic.c46.booking.contract.event.TransactionCompletedEvent;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
@@ -8,7 +9,7 @@ import com.clinic.c46.clinical.workflow.application.dto.MedicalFormWithExamDetai
 import com.clinic.c46.clinical.workflow.application.dto.MedicalFormWithInvoiceDetailsDto;
 import com.clinic.c46.clinical.workflow.application.dto.QueueItemResponse;
 import com.clinic.c46.clinical.workflow.application.query.GetQueueItemResponseByIdQuery;
-import com.clinic.c46.clinical.workflow.application.service.websocket.WebSocketNotifier;
+import com.clinic.c46.clinical.workflow.application.port.out.WebSocketNotifier;
 import com.clinic.c46.clinical.workflow.domain.aggregate.QueueItemType;
 import com.clinic.c46.clinical.workflow.domain.command.CompleteQueueItemCommand;
 import com.clinic.c46.clinical.workflow.domain.event.QueueItemCompletedEvent;
@@ -56,6 +57,7 @@ import java.util.concurrent.CompletionException;
 @Getter
 @Setter
 @JsonIgnoreProperties(ignoreUnknown = true)
+@ProcessingGroup("QueueItemProcessingSagaProcessor")
 public class QueueItemProcessingSaga {
 
     @Autowired

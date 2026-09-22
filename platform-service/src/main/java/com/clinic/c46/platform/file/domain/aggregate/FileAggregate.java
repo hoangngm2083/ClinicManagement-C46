@@ -3,6 +3,7 @@ package com.clinic.c46.platform.file.domain.aggregate;
 import org.axonframework.modelling.command.AggregateRoot;
 import com.clinic.c46.platform.contract.command.UploadCsvFileCommand;
 import com.clinic.c46.platform.contract.event.CsvFileUploadedEvent;
+import com.clinic.c46.platform.file.domain.service.ObjectStorage;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.axonframework.commandhandling.CommandHandler;
@@ -10,7 +11,6 @@ import org.axonframework.eventsourcing.EventSourcingHandler;
 import org.axonframework.modelling.command.AggregateIdentifier;
 import org.axonframework.modelling.command.AggregateLifecycle;
 import org.axonframework.spring.stereotype.Aggregate;
-import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.LocalDateTime;
 
@@ -23,12 +23,9 @@ public class FileAggregate {
     @AggregateIdentifier
     private String fileId;
 
-    @Autowired
-    private transient com.clinic.c46.platform.file.infastructure.adapter.uploader.S3Uploader s3Uploader;
-
     @CommandHandler
     public FileAggregate(UploadCsvFileCommand cmd, 
-                        com.clinic.c46.platform.file.infastructure.adapter.uploader.S3Uploader s3Uploader) {
+                        ObjectStorage objectStorage) {
         if (cmd.fileId() == null || cmd.fileId().isBlank()) {
             throw new IllegalArgumentException("File ID không được để trống");
         }
@@ -42,7 +39,7 @@ public class FileAggregate {
         log.info("Uploading CSV file: {} with ID: {}", cmd.fileName(), cmd.fileId());
 
         // Upload to S3
-        String fileUrl = s3Uploader.uploadBytes(cmd.fileContent(), cmd.fileName(), cmd.contentType());
+        String fileUrl = objectStorage.uploadBytes(cmd.fileContent(), cmd.fileName(), cmd.contentType());
 
         log.info("CSV file uploaded successfully. URL: {}", fileUrl);
 

@@ -1,7 +1,7 @@
 # Refactor c46 BE — Tổng quan & quyết định đã chốt
 
 > Tài liệu này là **nguồn sự thật** cho toàn bộ đợt refactor. Mọi phiên làm việc (kể cả model nhỏ)
-> phải đọc file này + `TRAPS.md` trước khi sửa code. Không tự ý đổi các quyết định D1–D11.
+> phải đọc file này + `TRAPS.md` trước khi sửa code. Không tự ý đổi các quyết định D1–D14.
 
 ## 1. Mục tiêu
 
@@ -14,7 +14,15 @@ Ba bước lớn (mỗi bước là một nhánh, **một commit duy nhất** kh
 |---|---|---|
 | 1 | Bounded context + CommonService + Docker | `01-step1-boundaries-common-docker.md` |
 | 2 | ArchUnit + template hexagonal chuẩn | `02-step2-archunit-hexagonal.md` |
+| 2.5 | Layout adapter, read side phân tầng, phân quyền | `05-step2.5-layout-read-side-authorization.md` |
 | 3 | Bỏ cross-BC command | `03-step3-cross-bc-commands.md` |
+
+Thiết kế biên dữ liệu và đường truyền (sửa D12, thay mục 3.6 của bước 3, thêm việc làm được ngay ngoài ba bước):
+`04-cqrs-transport-and-sourcing.md`.
+
+**Bước 2.5 (`05-…`) thay layout đích của bước 2** và bỏ cặp annotation bảo đảm độ tươi ở `04-…#3-S2` + R17.
+Nó chốt thêm: read side phân tầng (D2), phân quyền đặt trên application service với vị từ là cột trên read
+model (D3, D4), role chỉ đến từ staff record (D6), và identity chỉ event-source cái context khác tiêu thụ (D7).
 
 ## 2. Context map đích
 
@@ -106,6 +114,28 @@ không Testcontainers, không MapStruct — trừ khi người dùng yêu cầu.
 **D11 — Giữ toàn bộ test hiện có.** 33 file test, trong đó có saga/aggregate/projector test thật.
 Test đổi package thì `git mv` + sửa import, **không xoá, không rewrite**.
 
+**D12 — Chính sách dữ liệu giữa các context (chốt 2026-09-21, ~~`03-…#3.6`~~ sửa lại 2026-09-21 ở
+`04-cqrs-transport-and-sourcing.md`; FINDINGS F70, F74, F76).**
+Xuyên context chỉ có event một chiều; không có command xuyên context. Dữ liệu của context khác dùng cho danh sách,
+join, projection hoặc kiểm tra tồn tại thường xuyên ⇒ replica nuôi bằng event; câu hỏi hiếm và cần mới nhất ⇒ query
+sang context sở hữu. Mỗi loại dữ liệu một cơ chế, projector không hỏi ra ngoài. Trong một service không có replica
+dữ liệu của chính mình. `CommandGateway`/`QueryGateway`/`EventGateway` dùng thẳng ở `application` và
+`infrastructure`, chỉ cấm ở `domain` (R9); không tạo `CqrsGateway` chung.
+
+> Phần bị **bỏ** khi sửa: "trong một service không đi vòng bus giữa các vùng" — đó là quy tắc đường truyền, xử lý
+> bằng cấu hình bus (D13), không phải bằng việc viết lại 81 điểm gọi.
+
+**D13 — Đường truyền tách khỏi kiến trúc (chốt 2026-09-21, `04-…#2`).** Axon Server giữ vai trò event store và phát
+event xuyên context; hai vai trò còn lại quyết riêng: query nội bộ không ra khỏi JVM (`axon.axonserver.shortcut-queries-to-local-handlers=true`),
+và command bus chuyển sang cục bộ (`AsynchronousCommandBus`) ở từng service **sau khi** service đó không còn nhận
+command từ service khác. Chi phí đường truyền không bao giờ là lý do để sửa chỗ gọi.
+
+**D14 — Port mang bảo đảm, adapter chọn cơ chế (chốt 2026-09-21, `04-…#3`).** Mọi câu hỏi sang context khác nằm sau
+một port ở `application/port/out`, tên là câu hỏi nghiệp vụ, kiểu dữ liệu của chính bên hỏi, và gắn đúng một trong
+`@StaleTolerant` / `@RequiresFreshData`. Adapter ở `infrastructure/adapter/out` là nơi duy nhất biết câu trả lời đến
+từ replica hay từ query, và ôm luôn timeout, map lỗi, chờ replica trễ. Độ tươi là một phần của câu hỏi; cách lấy
+thì không.
+
 ## 4. Bất biến (mọi sub-step phải thoả)
 
 1. `mvn ... verify` xanh (trừ các test đỏ sẵn ghi ở mục 6) trước khi đóng sub-step.
@@ -146,7 +176,9 @@ module `CommonService` và 11 module service cũ; event ghi ra dùng event type 
 `01-…#S1.8` pass; `CLAUDE.md` + `readme.md` đã cập nhật.
 
 **Bước 2:** mỗi service có `ArchitectureTest` xanh; `domain/` không còn `@Entity`/`jakarta.persistence`;
-có `application/port/in` + `application/port/out`; repository Spring Data nằm ở `infrastructure`.
+có `application/port/in` + `application/port/out`; repository Spring Data là port của application (`application/port/out`) còn `@Entity` read model nằm ở `infrastructure/persistence/projection` (FINDINGS F78).
 
 **Bước 3:** `grep -r "CommandGateway" <x>-service` không còn chỗ nào gửi command của context khác;
-mỗi contract chỉ còn event + query; luồng booking / khám / thanh toán / email chạy đúng end-to-end.
+mỗi contract chỉ còn event + query mà context khác thật sự gửi; không còn replica của dữ liệu cùng service; projector
+không phụ thuộc `QueryGateway`; mọi query xuyên context nằm sau port ở `adapter.out` (D12); luồng booking / khám /
+thanh toán / email chạy đúng end-to-end.

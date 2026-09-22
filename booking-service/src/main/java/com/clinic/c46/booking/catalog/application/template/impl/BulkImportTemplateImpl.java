@@ -9,7 +9,6 @@ import com.opencsv.CSVReaderBuilder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.axonframework.commandhandling.gateway.CommandGateway;
-import org.axonframework.queryhandling.QueryGateway;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -25,7 +24,6 @@ public class BulkImportTemplateImpl {
 
     private final BulkOpsStrategyFactory strategyFactory;
     private final CommandGateway commandGateway;
-    private final QueryGateway queryGateway;
 
     @Value("${bulk.import.batch-size}")
     private int batchSize;
@@ -147,7 +145,7 @@ public class BulkImportTemplateImpl {
             return;
         }
 
-        Map<String, Boolean> fkValidation = strategy.validateForeignKeys(foreignKeys, queryGateway);
+        Map<String, Boolean> fkValidation = strategy.validateForeignKeys(foreignKeys);
 
         // Mark rows with invalid foreign keys as FAILED
         for (RowResult result : results) {

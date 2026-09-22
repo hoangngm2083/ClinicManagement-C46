@@ -3,9 +3,11 @@ package com.clinic.c46.booking.appointment.domain.aggregate;
 
 import org.axonframework.modelling.command.AggregateRoot;
 import com.clinic.c46.booking.appointment.domain.command.CreateAppointmentCommand;
+import com.clinic.c46.booking.appointment.domain.command.DeleteAppointmentCommand;
 import com.clinic.c46.booking.appointment.domain.command.UpdateAppointmentStateCommand;
 import com.clinic.c46.booking.appointment.domain.enums.AppointmentState;
 import com.clinic.c46.booking.appointment.domain.event.AppointmentCreatedEvent;
+import com.clinic.c46.booking.appointment.domain.event.AppointmentDeletedEvent;
 import com.clinic.c46.booking.appointment.domain.event.AppointmentStateUpdatedEvent;
 import lombok.NoArgsConstructor;
 import org.axonframework.commandhandling.CommandHandler;
@@ -57,6 +59,16 @@ public class AppointmentAggregate {
     @EventSourcingHandler
     public void on(AppointmentStateUpdatedEvent event) {
         this.state = AppointmentState.valueOf(event.newState());
+    }
+
+    @CommandHandler
+    public void handle(DeleteAppointmentCommand cmd) {
+        AggregateLifecycle.apply(new AppointmentDeletedEvent(this.appointmentId));
+    }
+
+    @EventSourcingHandler
+    public void on(AppointmentDeletedEvent event) {
+        AggregateLifecycle.markDeleted();
     }
 
     @CommandHandler

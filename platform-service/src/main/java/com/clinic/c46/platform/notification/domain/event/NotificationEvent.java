@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
  */
 @Data
 @Builder
-public class NotificationEvent {
+public final class NotificationEvent {
     private String userId;
     private String message;
     private NotificationChannel channel;

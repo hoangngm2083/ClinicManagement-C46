@@ -1,5 +1,8 @@
 package com.clinic.c46.booking.billing.application.service;
 
+import com.clinic.c46.booking.billing.application.port.out.PaymentGateway;
+import com.clinic.c46.booking.billing.application.port.out.StaffDirectory;
+import com.clinic.c46.booking.billing.application.port.out.PaymentGatewayFactory;
 import com.clinic.c46.booking.billing.application.dto.CreateTransactionRequest;
 import com.clinic.c46.booking.billing.application.dto.CreateTransactionResponse;
 import com.clinic.c46.booking.billing.application.dto.InvoiceDto;
@@ -59,11 +62,10 @@ class TransactionServicePaymentGuardTest {
         when(paymentGateway.generateURL(anyString(), any(BigDecimal.class), anyString()))
                 .thenReturn("https://vnpay.test/pay?tx=1");
 
-        service = new TransactionServiceImpl(commandGateway, queryGateway, factory);
+        StaffDirectory staffDirectory = Mockito.mock(StaffDirectory.class);
+        when(staffDirectory.exists(anyString())).thenReturn(CompletableFuture.completedFuture(Boolean.TRUE));
 
-        // ExistsStaffByIdQuery di qua overload query(Object, Class)
-        when(queryGateway.query(any(Object.class), any(Class.class)))
-                .thenReturn(CompletableFuture.completedFuture(Boolean.TRUE));
+        service = new TransactionServiceImpl(commandGateway, queryGateway, factory, staffDirectory);
         // GetInvoiceByIdQuery di qua overload query(Object, ResponseType)
         when(queryGateway.query(any(Object.class), any(ResponseType.class)))
                 .thenReturn(CompletableFuture.completedFuture(Optional.of(invoice())));
