@@ -6,7 +6,6 @@ import com.clinic.c46.booking.appointment.application.port.out.AppointmentViewRe
 import com.clinic.c46.booking.appointment.application.port.out.MedicalPackageRepViewRepository;
 import com.clinic.c46.booking.appointment.application.port.out.SlotViewRepository;
 import com.clinic.c46.booking.appointment.domain.enums.AppointmentState;
-import com.clinic.c46.booking.appointment.domain.event.AppointmentCreatedEvent;
 import com.clinic.c46.booking.appointment.domain.event.AppointmentDeletedEvent;
 import com.clinic.c46.booking.appointment.domain.event.AppointmentStateUpdatedEvent;
 import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.AppointmentView;
@@ -15,6 +14,8 @@ import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa
 import com.clinic.c46.booking.appointment.infrastructure.adapter.exception.DataNotFoundRetryableException;
 import com.clinic.c46.booking.patient.application.dto.PatientInfo;
 import com.clinic.c46.booking.patient.application.port.in.PatientReadService;
+import com.clinic.c46.booking.contract.event.AppointmentCreatedEvent;
+import com.clinic.c46.booking.contract.event.AppointmentRemindedEvent;
 import com.clinic.c46.booking.contract.event.PatientCreatedEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -141,7 +142,7 @@ public class AppointmentProjection {
     }
 
     @EventHandler
-    public void on(com.clinic.c46.booking.appointment.domain.event.AppointmentRemindedEvent event) {
+    public void on(AppointmentRemindedEvent event) {
         appointmentRepository.findById(event.appointmentId())
                 .ifPresent(view -> {
                     view.setReminded(true);

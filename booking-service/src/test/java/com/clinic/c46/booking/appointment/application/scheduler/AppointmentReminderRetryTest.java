@@ -3,7 +3,6 @@ package com.clinic.c46.booking.appointment.application.scheduler;
 import com.clinic.c46.booking.appointment.application.port.out.AppointmentViewRepository;
 import com.clinic.c46.booking.appointment.domain.enums.AppointmentState;
 import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.AppointmentView;
-import com.clinic.c46.platform.contract.command.RemindAppointmentCommand;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,13 +64,11 @@ class AppointmentReminderRetryTest {
     void retriesOnTransientFailure() {
         when(commandGateway.send(any()))
                 .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("axon tam thoi loi")))
-                .thenReturn(CompletableFuture.completedFuture(null))  // RemindAppointmentCommand lan 2
-                .thenReturn(CompletableFuture.completedFuture(null)); // MarkAppointmentAsRemindedCommand
+                .thenReturn(CompletableFuture.completedFuture(null)); // MarkAppointmentAsRemindedCommand lan 2
 
         assertThatCode(() -> sender.send("appt-1")).doesNotThrowAnyException();
 
-        // 1st fails, 2nd resends remind + mark => 3 sends total
-        verify(commandGateway, times(3)).send(any());
+        verify(commandGateway, times(2)).send(any());
     }
 
     @Test
@@ -88,13 +85,12 @@ class AppointmentReminderRetryTest {
     }
 
     @Test
-    @DisplayName("On success it sends RemindAppointmentCommand then marks the appointment reminded")
+    @DisplayName("On success it marks the appointment reminded")
     void marksAppointmentAsRemindedAfterSuccess() {
         when(commandGateway.send(any())).thenReturn(CompletableFuture.completedFuture(null));
 
         sender.send("appt-1");
 
-        verify(commandGateway, times(1)).send(any(RemindAppointmentCommand.class));
         verify(commandGateway, times(1))
                 .send(any(com.clinic.c46.booking.appointment.domain.command.MarkAppointmentAsRemindedCommand.class));
     }

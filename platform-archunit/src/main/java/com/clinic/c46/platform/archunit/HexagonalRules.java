@@ -197,6 +197,35 @@ public final class HexagonalRules {
             .as("R20 eventHandlersPinTheirProcessingGroup: a class with an event handler method must declare "
                     + "@ProcessingGroup");
 
+    /**
+     * R13: a contract publishes what other contexts may react to - events and queries - never a command, which is
+     * an instruction to change state inside one context and stays internal (docs/refactor/03-step3-cross-bc-
+     * commands.md#3.5). {@code SendOTPVerificationCommand} and {@code UploadCsvFileCommand} are the two documented
+     * exceptions (same doc, section 0): an OTP must never reach the event store the way a published event would,
+     * and a file upload needs a synchronous answer.
+     */
+    public static final ArchRule CONTRACTS_HAVE_NO_COMMANDS = classes()
+            .that().haveSimpleNameEndingWith("Command")
+            .and().resideInAPackage(ROOT + "..")
+            .and(DescribedPredicate.not(nameMatching(
+                    ".*\\.(SendOTPVerificationCommand|UploadCsvFileCommand)")))
+            .should().resideOutsideOfPackage("..contract..")
+            .allowEmptyShould(true)
+            .as("R13 contractsHaveNoCommands: a *Command class (other than the two documented exceptions) must not "
+                    + "live in a ..contract.. package");
+
+    /**
+     * R14: a policy reacts to another context's event, but a command it sends must target its own context's
+     * aggregate - a command to someone else's aggregate is exactly the cross-BC command bước 3 removed
+     * (docs/refactor/03-step3-cross-bc-commands.md#3.5).
+     */
+    public static final ArchRule POLICIES_ONLY_COMMAND_THEIR_OWN_CONTEXT = classes()
+            .that().resideInAPackage("..application.policy..")
+            .should(onlyDependOnOwnContextCommands())
+            .allowEmptyShould(true)
+            .as("R14 policiesOnlyCommandTheirOwnContext: ..application.policy.. may only depend on *Command "
+                    + "classes from its own context");
+
     private static DescribedPredicate<JavaClass> haveMethodAnnotatedWithAnyOf(String... annotations) {
         return new DescribedPredicate<>("have a method annotated with " + String.join(" or ", annotations)) {
             @Override
@@ -242,6 +271,25 @@ public final class HexagonalRules {
                     JavaClass target = dependency.getTargetClass();
                     String targetContext = contextOf(target.getName());
                     if (targetContext != null && !targetContext.equals(ownContext) && !isSharedApi(target)) {
+                        events.add(SimpleConditionEvent.violated(dependency, dependency.getDescription()));
+                    }
+                }
+            }
+        };
+    }
+
+    private static ArchCondition<JavaClass> onlyDependOnOwnContextCommands() {
+        return new ArchCondition<>("only depend on *Command classes from its own context") {
+            @Override
+            public void check(JavaClass origin, ConditionEvents events) {
+                String ownContext = contextOf(origin.getName());
+                for (Dependency dependency : origin.getDirectDependenciesFromSelf()) {
+                    JavaClass target = dependency.getTargetClass();
+                    if (!target.getSimpleName().endsWith("Command")) {
+                        continue;
+                    }
+                    String targetContext = contextOf(target.getName());
+                    if (targetContext != null && !targetContext.equals(ownContext)) {
                         events.add(SimpleConditionEvent.violated(dependency, dependency.getDescription()));
                     }
                 }

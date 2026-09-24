@@ -1,12 +1,12 @@
 package com.clinic.c46.booking.billing.domain.aggregate;
 
 import org.axonframework.modelling.command.AggregateRoot;
-import com.clinic.c46.booking.contract.command.CreateInvoiceCommand;
+import com.clinic.c46.booking.billing.domain.command.IssueInvoiceCommand;
 import com.clinic.c46.booking.contract.event.InvoiceCreatedEvent;
 import com.clinic.c46.booking.billing.domain.command.InitiatePaymentCommand;
 import com.clinic.c46.booking.billing.domain.command.MarkInvoicePaidCommand;
 import com.clinic.c46.booking.billing.domain.command.ReleasePaymentCommand;
-import com.clinic.c46.booking.billing.domain.event.InvoicePaidEvent;
+import com.clinic.c46.booking.contract.event.InvoicePaidEvent;
 import com.clinic.c46.booking.billing.domain.event.PaymentInitiatedEvent;
 import com.clinic.c46.booking.billing.domain.event.PaymentReleasedEvent;
 import com.clinic.c46.booking.billing.domain.exception.InvoiceAlreadyPaidException;
@@ -45,7 +45,7 @@ public class InvoiceAggregate {
     private BigDecimal snapshotPrice;
 
     @CommandHandler
-    public InvoiceAggregate(CreateInvoiceCommand command) {
+    public InvoiceAggregate(IssueInvoiceCommand command) {
         AggregateLifecycle.apply(InvoiceCreatedEvent.builder()
                 .invoiceId(command.invoiceId())
                 .medicalFormId(command.medicalFormId())

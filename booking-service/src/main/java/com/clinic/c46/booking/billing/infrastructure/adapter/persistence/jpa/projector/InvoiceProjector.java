@@ -9,7 +9,7 @@ import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
 import com.clinic.c46.clinical.contract.query.GetMedicalFormByIdQuery;
 import com.clinic.c46.booking.contract.query.GetAllPackagesInIdsQuery;
 import com.clinic.c46.booking.billing.domain.aggregate.InvoiceStatus;
-import com.clinic.c46.booking.billing.domain.event.InvoicePaidEvent;
+import com.clinic.c46.booking.contract.event.InvoicePaidEvent;
 import com.clinic.c46.booking.billing.domain.event.PaymentInitiatedEvent;
 import com.clinic.c46.booking.billing.domain.event.PaymentReleasedEvent;
 import com.clinic.c46.booking.billing.infrastructure.adapter.persistence.jpa.projection.InvoiceProjection;
@@ -37,7 +37,7 @@ import java.util.stream.Collectors;
  *
  * <p>Known coupling: this handler queries ExaminationFlowService and MedicalPackageService, so
  * PaymentService cannot project events on its own. Better would be to carry {@code patientId} +
- * {@code packageIds} on {@code CreateInvoiceCommand} (the saga already has them).
+ * {@code packageIds} on {@code MedicalFormBillingRequestedEvent} (the saga already has them).
  */
 @Component
 @RequiredArgsConstructor

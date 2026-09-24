@@ -105,4 +105,30 @@ class HexagonalRulesTest {
     void namingConventionsAcceptsConformingClasses() {
         assertDoesNotThrow(() -> HexagonalRules.NAMING_CONVENTIONS.check(fixtures("com.clinic.c46.naming.good")));
     }
+
+    @Test
+    @DisplayName("R13 rejects a *Command class living in a ..contract.. package")
+    void contractsHaveNoCommandsRejectsACommandInContract() {
+        String message = violation(HexagonalRules.CONTRACTS_HAVE_NO_COMMANDS, fixtures("com.clinic.c46.beta"));
+
+        assertTrue(message.contains("BetaCommand"), message);
+    }
+
+    @Test
+    @DisplayName("R13 does not flag the two documented exceptions even though they live in contract")
+    void contractsHaveNoCommandsAcceptsTheDocumentedExceptions() {
+        String message = violation(HexagonalRules.CONTRACTS_HAVE_NO_COMMANDS, fixtures("com.clinic.c46.beta"));
+
+        assertFalse(message.contains("SendOTPVerificationCommand"), message);
+    }
+
+    @Test
+    @DisplayName("R14 rejects a policy that sends another context's command")
+    void policiesOnlyCommandTheirOwnContextRejectsAForeignCommand() {
+        String message = violation(HexagonalRules.POLICIES_ONLY_COMMAND_THEIR_OWN_CONTEXT,
+                fixtures("com.clinic.c46.alpha", "com.clinic.c46.beta"));
+
+        assertTrue(message.contains("BadPolicy"), message);
+        assertFalse(message.contains("GoodPolicy"), message);
+    }
 }

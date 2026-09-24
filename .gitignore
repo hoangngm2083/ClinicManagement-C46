@@ -52,7 +52,7 @@ target/
 *.war
 *.ear
 *.nar
-out/
+/out/
 bin/
 
 # Database data

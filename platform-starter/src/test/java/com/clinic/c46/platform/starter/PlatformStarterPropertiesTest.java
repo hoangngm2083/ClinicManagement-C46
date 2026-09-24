@@ -25,6 +25,7 @@ class PlatformStarterPropertiesTest {
             var env = context.getEnvironment();
             assertThat(env.getProperty("axon.axonserver.servers")).endsWith(":8124");
             assertThat(env.getProperty("axon.axonserver.context")).isEqualTo("default");
+            assertThat(env.getProperty("axon.axonserver.shortcut-queries-to-local-handlers")).isEqualTo("true");
             assertThat(env.getProperty("spring.jpa.hibernate.ddl-auto")).isEqualTo("update");
             assertThat(env.getProperty("spring.datasource.hikari.maximum-pool-size")).isEqualTo("20");
             assertThat(env.getProperty("axon.deadline.persistent")).isEqualTo("true");

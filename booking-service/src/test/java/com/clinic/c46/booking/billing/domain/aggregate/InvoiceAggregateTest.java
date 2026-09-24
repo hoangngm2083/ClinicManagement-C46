@@ -1,11 +1,11 @@
 package com.clinic.c46.booking.billing.domain.aggregate;
 
-import com.clinic.c46.booking.contract.command.CreateInvoiceCommand;
+import com.clinic.c46.booking.billing.domain.command.IssueInvoiceCommand;
 import com.clinic.c46.booking.contract.event.InvoiceCreatedEvent;
 import com.clinic.c46.booking.billing.domain.command.InitiatePaymentCommand;
 import com.clinic.c46.booking.billing.domain.command.MarkInvoicePaidCommand;
 import com.clinic.c46.booking.billing.domain.command.ReleasePaymentCommand;
-import com.clinic.c46.booking.billing.domain.event.InvoicePaidEvent;
+import com.clinic.c46.booking.contract.event.InvoicePaidEvent;
 import com.clinic.c46.booking.billing.domain.event.PaymentInitiatedEvent;
 import com.clinic.c46.booking.billing.domain.event.PaymentReleasedEvent;
 import com.clinic.c46.booking.billing.domain.exception.InvoiceAlreadyPaidException;
@@ -58,7 +58,7 @@ class InvoiceAggregateTest {
     @DisplayName("Create invoice -> InvoiceCreatedEvent, status PENDING_PAYMENT")
     void createsInvoice() {
         fixture.givenNoPriorActivity()
-                .when(CreateInvoiceCommand.builder()
+                .when(IssueInvoiceCommand.builder()
                         .invoiceId(INVOICE_ID).medicalFormId(MEDICAL_FORM_ID).snapshotPrice(AMOUNT).build())
                 .expectEvents(created());
     }

@@ -7,8 +7,8 @@ import com.clinic.c46.booking.appointment.domain.command.CreateAppointmentComman
 import com.clinic.c46.booking.appointment.domain.command.ReleaseFingerprintCommand;
 import com.clinic.c46.booking.appointment.domain.command.ReleaseLockedSlotCommand;
 import com.clinic.c46.booking.appointment.domain.event.*;
-import com.clinic.c46.identity.contract.command.VerifyEmailCommand;
-import com.clinic.c46.platform.contract.command.SendAppointmentInfoCommand;
+import com.clinic.c46.booking.contract.event.AppointmentCreatedEvent;
+import com.clinic.c46.booking.contract.event.EmailVerificationRequestedEvent;
 import com.clinic.c46.booking.patient.domain.command.CreatePatientCommand;
 import com.clinic.c46.booking.patient.domain.command.DeletePatientCommand;
 import com.clinic.c46.booking.contract.event.PatientCreationFailedEvent;
@@ -105,7 +105,7 @@ public class BookingProcessingSaga {
         this.verificationId = idGenerator.newId();
 
         SagaLifecycle.associateWith("verificationId", this.verificationId);
-        this.commandGateway.send(VerifyEmailCommand.builder()
+        this.eventGateway.publish(EmailVerificationRequestedEvent.builder()
                 .verificationId(this.verificationId)
                 .email(this.email)
                 .build());
@@ -193,16 +193,8 @@ public class BookingProcessingSaga {
                 .build());
         this.stateMachine = BookingProcessingStateMachine.COMPLETED;
 
-        // Sent after the booking completes; NotificationService retries if the read model lags.
-        this.commandGateway.send(SendAppointmentInfoCommand.builder()
-                        .notificationId(idGenerator.newId())
-                        .appointmentId(this.appointmentId)
-                        .build())
-                .exceptionally(ex -> {
-                    log.error("Failed to send appointment notification email for appointmentId: {}",
-                            this.appointmentId, ex);
-                    return null;
-                });
+        // The confirmation email is triggered off AppointmentCreatedEvent by platform's own policy now
+        // (docs/refactor/03-step3-cross-bc-commands.md#3.3) - nothing to send here.
     }
 
     /**

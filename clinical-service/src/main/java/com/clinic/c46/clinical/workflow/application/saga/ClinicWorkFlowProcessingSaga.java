@@ -3,9 +3,9 @@ package com.clinic.c46.clinical.workflow.application.saga;
 import org.axonframework.config.ProcessingGroup;
 import com.clinic.c46.clinical.examination.domain.command.CompleteExaminationCommand;
 import com.clinic.c46.clinical.examination.domain.command.CreateExaminationCommand;
-import com.clinic.c46.booking.contract.command.CreateInvoiceCommand;
 import com.clinic.c46.clinical.contract.event.ExaminationCompletedEvent;
 import com.clinic.c46.clinical.contract.event.ExaminationCreatedEvent;
+import com.clinic.c46.clinical.contract.event.MedicalFormBillingRequestedEvent;
 import com.clinic.c46.booking.contract.event.InvoiceCreatedEvent;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
 import com.clinic.c46.clinical.workflow.application.port.out.AppointmentLookup;
@@ -93,7 +93,6 @@ public class ClinicWorkFlowProcessingSaga {
 
     private String medicalFormId;
     private String patientId;
-    private String invoiceId;
     private String examinationId;
     private String createdByStaffId;
     private String queueItemProcessingId;
@@ -115,7 +114,6 @@ public class ClinicWorkFlowProcessingSaga {
 
         this.medicalFormId = event.medicalFormId();
         this.patientId = event.patientId();
-        this.invoiceId = event.invoiceId();
         this.examinationId = event.examinationId();
         this.createdByStaffId = event.createdByStaffId();
 
@@ -155,17 +153,13 @@ public class ClinicWorkFlowProcessingSaga {
                     this.patientId, LocalDate.now(), e);
         }
 
-        // Send command to create Invoice
-        SagaLifecycle.associateWith("invoiceId", this.invoiceId);
-        CreateInvoiceCommand invoiceCommand = CreateInvoiceCommand.builder()
-                .invoiceId(this.invoiceId)
+        // Billing is booking's aggregate now (D4) - ask for it via event, do not command across the boundary.
+        eventGateway.publish(MedicalFormBillingRequestedEvent.builder()
                 .medicalFormId(this.medicalFormId)
                 .snapshotPrice(snapshotPrice)
-                .build();
-
-        this.sendCmd(invoiceCommand);
-        log.info("[ClinicWorkFlowProcessingSaga] Sent CreateInvoiceCommand for invoiceId: {}, medicalFormId: {}",
-                this.invoiceId, this.medicalFormId);
+                .build());
+        log.info("[ClinicWorkFlowProcessingSaga] Published MedicalFormBillingRequestedEvent for medicalFormId: {}",
+                this.medicalFormId);
     }
 
     public List<ServiceRepDto> extractServicesOfAllPackages(Set<String> packageIds) throws ResourceNotFoundException {
@@ -180,7 +174,7 @@ public class ClinicWorkFlowProcessingSaga {
         return services;
     }
 
-    @SagaEventHandler(associationProperty = "invoiceId")
+    @SagaEventHandler(associationProperty = "medicalFormId")
     public void handle(InvoiceCreatedEvent event) {
         this.stateMachine = ClinicWorkFlowProcessingStateMachine.INVOICE_CREATED;
         // Send command add Create Examination: patientId, examinationId

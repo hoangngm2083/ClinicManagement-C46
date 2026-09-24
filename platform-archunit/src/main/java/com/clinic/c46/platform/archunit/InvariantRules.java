@@ -30,6 +30,12 @@ public final class InvariantRules {
     @ArchTest
     static final ArchRule eventHandlersPinTheirProcessingGroup = HexagonalRules.EVENT_HANDLERS_PIN_THEIR_PROCESSING_GROUP;
 
+    @ArchTest
+    static final ArchRule contractsHaveNoCommands = HexagonalRules.CONTRACTS_HAVE_NO_COMMANDS;
+
+    @ArchTest
+    static final ArchRule policiesOnlyCommandTheirOwnContext = HexagonalRules.POLICIES_ONLY_COMMAND_THEIR_OWN_CONTEXT;
+
     /** Every rule allows an empty match, so a wrong {@code packages} value would otherwise pass silently. */
     @ArchTest
     static void analyzedClassesAreNotEmpty(JavaClasses classes) {

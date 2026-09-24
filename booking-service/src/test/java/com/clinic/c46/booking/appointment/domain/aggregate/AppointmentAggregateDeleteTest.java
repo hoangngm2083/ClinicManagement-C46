@@ -2,7 +2,7 @@ package com.clinic.c46.booking.appointment.domain.aggregate;
 
 import com.clinic.c46.booking.appointment.domain.command.DeleteAppointmentCommand;
 import com.clinic.c46.booking.appointment.domain.command.UpdateAppointmentStateCommand;
-import com.clinic.c46.booking.appointment.domain.event.AppointmentCreatedEvent;
+import com.clinic.c46.booking.contract.event.AppointmentCreatedEvent;
 import com.clinic.c46.booking.appointment.domain.event.AppointmentDeletedEvent;
 import org.axonframework.test.aggregate.AggregateTestFixture;
 import org.axonframework.test.aggregate.FixtureConfiguration;

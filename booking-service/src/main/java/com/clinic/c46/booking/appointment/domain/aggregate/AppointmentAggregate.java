@@ -6,9 +6,10 @@ import com.clinic.c46.booking.appointment.domain.command.CreateAppointmentComman
 import com.clinic.c46.booking.appointment.domain.command.DeleteAppointmentCommand;
 import com.clinic.c46.booking.appointment.domain.command.UpdateAppointmentStateCommand;
 import com.clinic.c46.booking.appointment.domain.enums.AppointmentState;
-import com.clinic.c46.booking.appointment.domain.event.AppointmentCreatedEvent;
 import com.clinic.c46.booking.appointment.domain.event.AppointmentDeletedEvent;
 import com.clinic.c46.booking.appointment.domain.event.AppointmentStateUpdatedEvent;
+import com.clinic.c46.booking.contract.event.AppointmentCreatedEvent;
+import com.clinic.c46.booking.contract.event.AppointmentRemindedEvent;
 import lombok.NoArgsConstructor;
 import org.axonframework.commandhandling.CommandHandler;
 import org.axonframework.eventsourcing.EventSourcingHandler;
@@ -73,11 +74,11 @@ public class AppointmentAggregate {
 
     @CommandHandler
     public void handle(com.clinic.c46.booking.appointment.domain.command.MarkAppointmentAsRemindedCommand cmd) {
-        AggregateLifecycle.apply(new com.clinic.c46.booking.appointment.domain.event.AppointmentRemindedEvent(this.appointmentId));
+        AggregateLifecycle.apply(new AppointmentRemindedEvent(this.appointmentId));
     }
 
     @EventSourcingHandler
-    public void on(com.clinic.c46.booking.appointment.domain.event.AppointmentRemindedEvent event) {
+    public void on(AppointmentRemindedEvent event) {
         // No state change needed in aggregate for now, but good practice to have handler
     }
 

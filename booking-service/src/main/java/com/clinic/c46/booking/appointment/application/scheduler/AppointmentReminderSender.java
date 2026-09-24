@@ -1,7 +1,6 @@
 package com.clinic.c46.booking.appointment.application.scheduler;
 
 import com.clinic.c46.booking.appointment.domain.command.MarkAppointmentAsRemindedCommand;
-import com.clinic.c46.platform.contract.command.RemindAppointmentCommand;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.axonframework.commandhandling.gateway.CommandGateway;
@@ -9,8 +8,6 @@ import org.springframework.retry.annotation.Backoff;
 import org.springframework.retry.annotation.Recover;
 import org.springframework.retry.annotation.Retryable;
 import org.springframework.stereotype.Component;
-
-import java.util.UUID;
 
 /**
  * Sends one appointment reminder, with retry that actually works.
@@ -33,7 +30,8 @@ public class AppointmentReminderSender {
     private final CommandGateway commandGateway;
 
     /**
-     * Sends {@link RemindAppointmentCommand}, then marks the appointment as reminded.
+     * Marks the appointment as reminded, which applies {@code AppointmentRemindedEvent}; platform's own policy
+     * sends the reminder email off that event (docs/refactor/03-step3-cross-bc-commands.md#3.3).
      * Runs through the proxy, so transient failures are retried up to {@link #MAX_ATTEMPTS} times.
      */
     @Retryable(
@@ -42,16 +40,9 @@ public class AppointmentReminderSender {
             retryFor = {Exception.class}
     )
     public void send(String appointmentId) {
-        commandGateway.send(RemindAppointmentCommand.builder()
-                        .notificationId(UUID.randomUUID().toString())
+        commandGateway.send(MarkAppointmentAsRemindedCommand.builder()
                         .appointmentId(appointmentId)
                         .build())
-                .thenCompose(result -> {
-                    log.info("Successfully sent reminder command for appointment: {}", appointmentId);
-                    return commandGateway.send(MarkAppointmentAsRemindedCommand.builder()
-                            .appointmentId(appointmentId)
-                            .build());
-                })
                 .thenAccept(result -> log.info("Successfully marked appointment as reminded: {}", appointmentId))
                 .join(); // block so the exception surfaces for @Retryable
     }

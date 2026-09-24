@@ -1,8 +1,8 @@
 package com.clinic.c46.clinical.workflow.application.saga;
 
 import com.clinic.c46.clinical.examination.domain.command.CreateExaminationCommand;
-import com.clinic.c46.booking.contract.command.CreateInvoiceCommand;
 import com.clinic.c46.clinical.contract.event.ExaminationCreatedEvent;
+import com.clinic.c46.clinical.contract.event.MedicalFormBillingRequestedEvent;
 import com.clinic.c46.booking.contract.event.InvoiceCreatedEvent;
 import com.clinic.c46.clinical.workflow.application.dto.ServiceRepDto;
 import com.clinic.c46.clinical.workflow.application.port.out.WebSocketNotifier;
@@ -98,13 +98,13 @@ class ClinicWorkFlowProcessingSagaTest {
     // --- happy path (chong regression) ---------------------------------------
 
     @Test
-    @DisplayName("Medical form created -> send CreateInvoiceCommand")
+    @DisplayName("Medical form created -> publish MedicalFormBillingRequestedEvent")
     void startsByCreatingTheInvoice() {
         fixture.givenNoPriorActivity()
                 .whenPublishingA(formCreated())
                 .expectActiveSagas(1)
-                .expectDispatchedCommands(CreateInvoiceCommand.builder()
-                        .invoiceId(INVOICE_ID).medicalFormId(MEDICAL_FORM_ID).snapshotPrice(null).build());
+                .expectPublishedEvents(MedicalFormBillingRequestedEvent.builder()
+                        .medicalFormId(MEDICAL_FORM_ID).snapshotPrice(null).build());
     }
 
     @Test

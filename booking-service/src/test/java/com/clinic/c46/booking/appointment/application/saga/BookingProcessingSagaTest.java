@@ -4,12 +4,13 @@ import com.clinic.c46.booking.appointment.application.saga.BookingProcessing.Boo
 import com.clinic.c46.booking.appointment.domain.command.CreateAppointmentCommand;
 import com.clinic.c46.booking.appointment.domain.command.ReleaseFingerprintCommand;
 import com.clinic.c46.booking.appointment.domain.command.ReleaseLockedSlotCommand;
-import com.clinic.c46.booking.appointment.domain.event.AppointmentCreatedEvent;
+import com.clinic.c46.booking.contract.event.AppointmentCreatedEvent;
 import com.clinic.c46.booking.appointment.domain.event.AppointmentCreationFailedEvent;
+import com.clinic.c46.booking.appointment.domain.event.BookingCompletedEvent;
 import com.clinic.c46.booking.appointment.domain.event.BookingRejectedEvent;
 import com.clinic.c46.booking.appointment.domain.event.FingerprintReleasedEvent;
 import com.clinic.c46.booking.appointment.domain.event.SlotLockedEvent;
-import com.clinic.c46.identity.contract.command.VerifyEmailCommand;
+import com.clinic.c46.booking.contract.event.EmailVerificationRequestedEvent;
 import com.clinic.c46.booking.patient.domain.command.CreatePatientCommand;
 import com.clinic.c46.booking.patient.domain.command.DeletePatientCommand;
 import com.clinic.c46.booking.contract.event.PatientCreationFailedEvent;
@@ -45,7 +46,6 @@ class BookingProcessingSagaTest {
     private static final String VERIFICATION_ID = "verification-1";
     private static final String PATIENT_ID = "patient-1";
     private static final String APPOINTMENT_ID = "appointment-1";
-    private static final String NOTIFICATION_ID = "notification-1";
 
     private static final Duration TIMEOUT = Duration.ofMinutes(10);
     private static final Duration PAST_TIMEOUT = Duration.ofMinutes(11);
@@ -59,7 +59,7 @@ class BookingProcessingSagaTest {
 
         // Deterministic ids: the saga generates them in exactly this order.
         Deque<String> ids = new ArrayDeque<>(
-                java.util.List.of(VERIFICATION_ID, PATIENT_ID, APPOINTMENT_ID, NOTIFICATION_ID));
+                java.util.List.of(VERIFICATION_ID, PATIENT_ID, APPOINTMENT_ID));
         fixture.registerResource((IdGenerator) () -> ids.isEmpty() ? "extra-id" : ids.poll());
 
         // Saga publish BookingCompleted/BookingRejected qua EventGateway.
@@ -96,12 +96,12 @@ class BookingProcessingSagaTest {
     // --- happy path (bao ve khoi regression) ---------------------------------
 
     @Test
-    @DisplayName("Lock slot -> send VerifyEmailCommand and arm the 10 minute overall deadline")
+    @DisplayName("Lock slot -> publish EmailVerificationRequestedEvent and arm the 10 minute overall deadline")
     void startsVerificationAndArmsTheDeadline() {
         fixture.givenNoPriorActivity()
                 .whenPublishingA(slotLocked())
                 .expectActiveSagas(1)
-                .expectDispatchedCommands(VerifyEmailCommand.builder()
+                .expectPublishedEvents(EmailVerificationRequestedEvent.builder()
                         .verificationId(VERIFICATION_ID).email(EMAIL).build())
                 .expectScheduledDeadlineWithName(TIMEOUT, "booking-deadline");
     }
@@ -139,7 +139,7 @@ class BookingProcessingSagaTest {
     }
 
     @Test
-    @DisplayName("Fingerprint released -> saga ends and the confirmation email is sent")
+    @DisplayName("Fingerprint released -> saga ends and publishes BookingCompletedEvent")
     void completesAndSendsConfirmationEmail() {
         fixture.givenAPublished(slotLocked())
                 .andThenAPublished(emailVerified())
@@ -150,9 +150,8 @@ class BookingProcessingSagaTest {
                 .whenPublishingA(FingerprintReleasedEvent.builder()
                         .slotId(SLOT_ID).fingerprint(FINGERPRINT).build())
                 .expectActiveSagas(0)
-                .expectDispatchedCommands(
-                        com.clinic.c46.platform.contract.command.SendAppointmentInfoCommand.builder()
-                                .notificationId(NOTIFICATION_ID).appointmentId(APPOINTMENT_ID).build());
+                .expectPublishedEvents(BookingCompletedEvent.builder()
+                        .bookingId(BOOKING_ID).appointmentId(APPOINTMENT_ID).patientId(PATIENT_ID).build());
     }
 
     // --- H8: a timeout must ALWAYS roll back ---------------------------------

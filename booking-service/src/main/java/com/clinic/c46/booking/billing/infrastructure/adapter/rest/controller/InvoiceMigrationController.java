@@ -1,6 +1,6 @@
 package com.clinic.c46.booking.billing.infrastructure.adapter.rest.controller;
 
-import com.clinic.c46.booking.contract.command.CreateInvoiceCommand;
+import com.clinic.c46.booking.billing.domain.command.IssueInvoiceCommand;
 import com.clinic.c46.clinical.contract.dto.MedicalFormDto;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
 import com.clinic.c46.clinical.contract.query.GetAllMedicalFormsQuery;
@@ -50,7 +50,7 @@ public class InvoiceMigrationController {
 
                     String invoiceId = UUID.randomUUID().toString();
                     
-                    CreateInvoiceCommand command = CreateInvoiceCommand.builder()
+                    IssueInvoiceCommand command = IssueInvoiceCommand.builder()
                             .invoiceId(invoiceId)
                             .medicalFormId(medicalFormId)
                             .build();
@@ -97,7 +97,7 @@ public class InvoiceMigrationController {
                             .map(medicalForm -> {
                                 String invoiceId = UUID.randomUUID().toString();
                                 
-                                CreateInvoiceCommand command = CreateInvoiceCommand.builder()
+                                IssueInvoiceCommand command = IssueInvoiceCommand.builder()
                                         .invoiceId(invoiceId)
                                         .medicalFormId(medicalForm.id())
                                         .build();

@@ -5,7 +5,7 @@ import com.clinic.c46.booking.contract.dto.MedicalPackageDTO;
 import com.clinic.c46.booking.contract.event.InvoiceCreatedEvent;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
 import com.clinic.c46.booking.billing.domain.aggregate.InvoiceStatus;
-import com.clinic.c46.booking.billing.domain.event.InvoicePaidEvent;
+import com.clinic.c46.booking.contract.event.InvoicePaidEvent;
 import com.clinic.c46.booking.billing.infrastructure.adapter.persistence.jpa.projection.InvoiceProjection;
 import com.clinic.c46.booking.billing.application.port.out.InvoiceRepository;
 import org.axonframework.messaging.responsetypes.ResponseType;
