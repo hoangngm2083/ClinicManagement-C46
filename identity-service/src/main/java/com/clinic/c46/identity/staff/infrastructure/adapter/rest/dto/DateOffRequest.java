@@ -1,6 +1,6 @@
 package com.clinic.c46.identity.staff.infrastructure.adapter.rest.dto;
 
-import com.clinic.c46.identity.domain.Shift;
+import com.clinic.c46.platform.contract.shared.Shift;
 import jakarta.validation.constraints.FutureOrPresent;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;

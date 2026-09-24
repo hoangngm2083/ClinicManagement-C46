@@ -8,7 +8,7 @@ import com.clinic.c46.booking.appointment.domain.exception.LockedSlotNotFound;
 import com.clinic.c46.booking.appointment.domain.exception.SlotLockConflictException;
 import com.clinic.c46.booking.appointment.domain.exception.SlotUnavailableException;
 import com.clinic.c46.booking.appointment.domain.valueObject.LockedSlot;
-import com.clinic.c46.booking.domain.Shift;
+import com.clinic.c46.platform.contract.shared.Shift;
 import lombok.NoArgsConstructor;
 import org.axonframework.commandhandling.CommandHandler;
 import org.axonframework.eventsourcing.EventSourcingHandler;

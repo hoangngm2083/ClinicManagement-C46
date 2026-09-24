@@ -1,6 +1,6 @@
 package com.clinic.c46.identity.staff.infrastructure.adapter.rest.controller;
 
-import com.clinic.c46.identity.domain.Shift;
+import com.clinic.c46.platform.contract.shared.Shift;
 import com.clinic.c46.identity.staff.domain.command.CreateDepartmentCommand;
 import com.clinic.c46.identity.staff.domain.command.CreateStaffCommand;
 import com.clinic.c46.identity.staff.domain.command.RequestDayOffCommand;

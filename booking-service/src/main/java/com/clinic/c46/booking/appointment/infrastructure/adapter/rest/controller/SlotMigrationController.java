@@ -5,7 +5,7 @@ import com.clinic.c46.booking.appointment.application.port.out.SlotViewRepositor
 import com.clinic.c46.booking.appointment.domain.command.CreateSlotCommand;
 import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.MedicalPackageRepView;
 import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.SlotView;
-import com.clinic.c46.booking.domain.Shift;
+import com.clinic.c46.platform.contract.shared.Shift;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.axonframework.commandhandling.gateway.CommandGateway;

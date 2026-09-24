@@ -1,4 +1,4 @@
-package com.clinic.c46.identity.domain;
+package com.clinic.c46.platform.contract.shared;
 
 public enum Shift {
     AFTERNOON(1),

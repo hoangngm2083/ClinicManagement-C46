@@ -1,6 +1,6 @@
 package com.clinic.c46.identity.staff.domain.valueObject;
 
-import com.clinic.c46.identity.domain.Shift;
+import com.clinic.c46.platform.contract.shared.Shift;
 import jakarta.persistence.Embeddable;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
