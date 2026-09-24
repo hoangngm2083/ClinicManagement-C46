@@ -9,7 +9,7 @@
 #            -f infrastructure/docker/docker-compose.yml -f infrastructure/docker/docker-compose.prod.yml up -d --build
 #
 # This file publishes no host ports; the dev override opens them, the prod override goes through nginx only.
-# Service DNS names (identity-service, booking-service, clinical-service, platform-service, api-gateway)
+# Service DNS names (organization-service, booking-service, clinical-service, platform-service, api-gateway)
 # are referenced by the gateway routes and nginx - rename them in all places together.
 
 # Pinned: volume, network and container names derive from the project name, which would otherwise be this
@@ -123,14 +123,14 @@ services:
     networks:
       - c46-net
 
-  identity-service:
+  organization-service:
     <<: *app
     build:
       context: ../..
-      dockerfile: identity-service/Dockerfile
+      dockerfile: organization-service/Dockerfile
     environment:
       <<: *app-env
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/identity_db
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/organization_db
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:3000}
       JWT_SECRET:
       JAVA_OPTS: -Xmx768m -Xms256m
@@ -207,7 +207,7 @@ services:
       dockerfile: api-gateway/Dockerfile
     restart: unless-stopped
     depends_on:
-      identity-service:
+      organization-service:
         condition: service_healthy
       booking-service:
         condition: service_healthy

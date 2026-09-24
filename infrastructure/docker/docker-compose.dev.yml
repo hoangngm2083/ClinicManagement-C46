@@ -8,7 +8,7 @@
 # (see application-dev.properties) and restarts the app. Needs Docker Compose >= 2.24 for `!reset`.
 #
 # Debug ports (attach a "Remote JVM Debug" configuration to localhost:<port>):
-#   identity 5005, booking 5006, clinical 5007, platform 5008, gateway 5009
+#   organization 5005, booking 5006, clinical 5007, platform 5008, gateway 5009
 
 x-dev-app: &dev-app
   image: maven:3.9-eclipse-temurin-21
@@ -32,12 +32,12 @@ services:
       - "8024:8024"
       - "8124:8124"
 
-  identity-service:
+  organization-service:
     <<: *dev-app
     build: !reset null
     command: >
-      sh -c "mvn -B -q -DskipTests -pl identity-service -am install &&
-             mvn -B -pl identity-service spring-boot:run
+      sh -c "mvn -B -q -DskipTests -pl organization-service -am install &&
+             mvn -B -pl organization-service spring-boot:run
              -Dspring-boot.run.jvmArguments='-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005'"
     ports:
       - "8081:8081"

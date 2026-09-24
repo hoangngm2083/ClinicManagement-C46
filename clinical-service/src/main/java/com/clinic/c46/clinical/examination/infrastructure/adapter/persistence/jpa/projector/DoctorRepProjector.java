@@ -1,9 +1,9 @@
 package com.clinic.c46.clinical.examination.infrastructure.adapter.persistence.jpa.projector;
 
 import org.axonframework.config.ProcessingGroup;
-import com.clinic.c46.identity.contract.event.DoctorCreatedEvent;
-import com.clinic.c46.identity.contract.event.DoctorDeletedEvent;
-import com.clinic.c46.identity.contract.event.DoctorUpdatedEvent;
+import com.clinic.c46.organization.contract.event.DoctorCreatedEvent;
+import com.clinic.c46.organization.contract.event.DoctorDeletedEvent;
+import com.clinic.c46.organization.contract.event.DoctorUpdatedEvent;
 import com.clinic.c46.clinical.examination.infrastructure.adapter.persistence.jpa.projection.DoctorRepView;
 import com.clinic.c46.clinical.examination.application.port.out.DoctorRepViewRepository;
 import lombok.RequiredArgsConstructor;

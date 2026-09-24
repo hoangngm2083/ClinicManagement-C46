@@ -1,6 +1,6 @@
 package com.clinic.c46.booking.catalog.infrastructure.adapter.rest.controller;
 
-import com.clinic.c46.identity.contract.query.GetIdOfAllDepartmentQuery;
+import com.clinic.c46.organization.contract.query.GetIdOfAllDepartmentQuery;
 import com.clinic.c46.booking.catalog.application.port.in.MedicalPackageService;
 import com.clinic.c46.booking.catalog.application.port.in.MedicalServiceService;
 import com.clinic.c46.booking.catalog.domain.command.CreateMedicalPackageCommand;

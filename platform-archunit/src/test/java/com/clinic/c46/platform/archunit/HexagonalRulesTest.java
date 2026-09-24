@@ -85,7 +85,7 @@ class HexagonalRulesTest {
         assertFalse(option.includes(
                 at("file:/w/platform-contract/target/classes/com/clinic/c46/platform/contract/B.class")));
         assertFalse(option.includes(
-                at("jar:file:/m2/identity-contract.jar!/com/clinic/c46/identity/contract/event/C.class")));
+                at("jar:file:/m2/organization-contract.jar!/com/clinic/c46/organization/contract/event/C.class")));
         assertFalse(option.includes(
                 at("jar:file:/m2/platform-starter.jar!/com/clinic/c46/platform/starter/D.class")));
     }

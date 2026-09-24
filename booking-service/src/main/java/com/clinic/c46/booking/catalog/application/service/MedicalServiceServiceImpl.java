@@ -70,7 +70,7 @@ public class MedicalServiceServiceImpl implements MedicalServiceService {
         if (departmentId == null || departmentId.isEmpty()) return;
 
         try {
-            Boolean exists = queryGateway.query(new com.clinic.c46.identity.contract.query.ExistsDepartmentByIdQuery(departmentId),
+            Boolean exists = queryGateway.query(new com.clinic.c46.organization.contract.query.ExistsDepartmentByIdQuery(departmentId),
                     ResponseTypes.instanceOf(Boolean.class)).join();
 
             if (Boolean.FALSE.equals(exists)) {

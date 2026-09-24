@@ -13,7 +13,7 @@
 # Usage: docs/refactor/smoke/audit-query-names.sh    (exit 1 = do NOT enable the shortcut)
 set -u
 cd "$(dirname "$0")/../../.." || exit 2
-SERVICES="identity-service booking-service clinical-service platform-service"
+SERVICES="organization-service booking-service clinical-service platform-service"
 fail=0
 
 handlers_of() {

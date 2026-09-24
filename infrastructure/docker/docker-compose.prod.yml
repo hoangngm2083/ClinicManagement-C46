@@ -71,7 +71,7 @@ services:
       timeout: 10s
       retries: 10
 
-  identity-service:
+  organization-service:
     <<: *prod-app
     environment:
       SPRING_PROFILES_ACTIVE: prod

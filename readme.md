@@ -20,13 +20,13 @@ The system consists of **4 services and an API gateway**, one per bounded contex
 | Service | Port | Responsibility | Database | Java package |
 |---------|------|----------------|----------|--------------|
 | **api-gateway** | 8080 | Single entry point, JWT verification at the edge, routing | - | `com.clinic.c46.gateway` |
-| **identity-service** | 8081 | Authentication (JWT), staff, doctors, departments | identity_db | `com.clinic.c46.identity` |
+| **organization-service** | 8081 | Authentication (JWT), staff, doctors, departments | organization_db | `com.clinic.c46.organization` |
 | **booking-service** | 8086 | Patients, appointment booking (Saga), medical packages, payments (VNPay) | booking_db | `com.clinic.c46.booking` |
 | **clinical-service** | 9093 | Medical forms, Redis queue, examination workflow, results | clinical_db | `com.clinic.c46.clinical` |
 | **platform-service** | 8084 | Email notifications and file upload (AWS S3) | platform_db | `com.clinic.c46.platform` |
 | **AIService** (Python) | 8000 | AI chatbot with LangChain, RAG, and LangGraph | vector_db | - |
 
-Shared code lives in libraries, not services: `platform-starter` (Axon, retry, cache, error handling, JWT verification as Spring Boot auto-configuration) and one `<context>-contract` per service (`identity-`, `booking-`, `clinical-`, `platform-contract`) holding the events, queries and DTOs that context publishes. A service may depend on another context only through its contract, never on its classes.
+Shared code lives in libraries, not services: `platform-starter` (Axon, retry, cache, error handling, JWT verification as Spring Boot auto-configuration) and one `<context>-contract` per service (`organization-`, `booking-`, `clinical-`, `platform-contract`) holding the events, queries and DTOs that context publishes. A service may depend on another context only through its contract, never on its classes.
 
 ### Infrastructure Components
 
@@ -229,11 +229,11 @@ docker compose --env-file infrastructure/env/.env \
 
 Everything that is not code (compose files, database init scripts, nginx, env files, deploy scripts, demo assets) lives in [`infrastructure/`](infrastructure/README.md).
 
-The dev override runs each service from the mounted source (`mvn spring-boot:run` in a Maven JDK image, with a shared `m2-cache` volume), publishes every port and opens a remote debug port per service (identity 5005, booking 5006, clinical 5007, platform 5008, gateway 5009). Spring DevTools restarts a service when its `target/classes` changes, so rebuild from the IDE.
+The dev override runs each service from the mounted source (`mvn spring-boot:run` in a Maven JDK image, with a shared `m2-cache` volume), publishes every port and opens a remote debug port per service (organization 5005, booking 5006, clinical 5007, platform 5008, gateway 5009). Spring DevTools restarts a service when its `target/classes` changes, so rebuild from the IDE.
 
 4. **Access the services**
 - API Gateway: http://localhost:8080
-- identity 8081, booking 8086, clinical 9093, platform 8084
+- organization 8081, booking 8086, clinical 9093, platform 8084
 - Axon Server Dashboard: http://localhost:8024
 - AI Service: http://localhost:8000
 
@@ -311,7 +311,7 @@ Each microservice maintains its own database schema:
 
 ## 🔐 Security
 
-- **JWT Authentication**: Token-based authentication issued by identity-service and verified at the gateway
+- **JWT Authentication**: Token-based authentication issued by organization-service and verified at the gateway
 - **Role-Based Access Control (RBAC)**: Different permissions for patients, staff, and doctors
 - **API Gateway Security**: Centralized authentication enforcement
 - **Environment Variables**: Sensitive data stored in .env files
@@ -379,7 +379,7 @@ As a **Java Developer**, this project showcases my proficiency in:
 API documentation is available via Swagger UI for each service:
 
 - booking-service: http://localhost:8086/swagger-ui.html
-- identity-service: http://localhost:8081/swagger-ui.html
+- organization-service: http://localhost:8081/swagger-ui.html
 - clinical-service: http://localhost:9093/swagger-ui.html
 - platform-service: http://localhost:8084/swagger-ui.html
 

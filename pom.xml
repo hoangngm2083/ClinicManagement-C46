@@ -19,10 +19,10 @@
   <modules>
     <module>api-gateway</module>
     <module>booking-service</module>
-    <module>identity-service</module>
+    <module>organization-service</module>
     <module>platform-starter</module>
     <module>platform-archunit</module>
-    <module>identity-contract</module>
+    <module>organization-contract</module>
     <module>booking-contract</module>
     <module>clinical-contract</module>
     <module>platform-contract</module>

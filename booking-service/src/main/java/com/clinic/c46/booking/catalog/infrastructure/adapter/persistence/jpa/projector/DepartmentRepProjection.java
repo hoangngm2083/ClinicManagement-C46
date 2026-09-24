@@ -1,8 +1,8 @@
 package com.clinic.c46.booking.catalog.infrastructure.adapter.persistence.jpa.projector;
 
 import org.axonframework.config.ProcessingGroup;
-import com.clinic.c46.identity.contract.event.DepartmentCreatedEvent;
-import com.clinic.c46.identity.contract.event.DepartmentUpdatedEvent;
+import com.clinic.c46.organization.contract.event.DepartmentCreatedEvent;
+import com.clinic.c46.organization.contract.event.DepartmentUpdatedEvent;
 import com.clinic.c46.booking.catalog.application.port.out.DepartmentViewRepRepository;
 import com.clinic.c46.booking.catalog.infrastructure.adapter.persistence.jpa.projection.DepartmentViewRep;
 import lombok.RequiredArgsConstructor;

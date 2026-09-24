@@ -1,7 +1,7 @@
 package com.clinic.c46.clinical.examination.application.service.examination;
 
 import com.clinic.c46.clinical.examination.infrastructure.adapter.persistence.jpa.projection.ExamView;
-import com.clinic.c46.identity.contract.enums.Role;
+import com.clinic.c46.organization.contract.enums.Role;
 import com.clinic.c46.platform.starter.security.CallerContext;
 import com.clinic.c46.platform.starter.security.JwtTokenVerifier.AuthenticatedUser;
 import jakarta.persistence.criteria.Join;

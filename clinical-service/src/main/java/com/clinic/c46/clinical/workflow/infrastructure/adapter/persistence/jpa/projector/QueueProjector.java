@@ -1,8 +1,8 @@
 package com.clinic.c46.clinical.workflow.infrastructure.adapter.persistence.jpa.projector;
 
 import org.axonframework.config.ProcessingGroup;
-import com.clinic.c46.identity.contract.event.DepartmentCreatedEvent;
-import com.clinic.c46.identity.contract.event.DepartmentDeletedEvent;
+import com.clinic.c46.organization.contract.event.DepartmentCreatedEvent;
+import com.clinic.c46.organization.contract.event.DepartmentDeletedEvent;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
 import com.clinic.c46.clinical.workflow.application.dto.QueueItemDetailsDto;
 import com.clinic.c46.clinical.workflow.application.query.GetQueueItemDetailsByIdQuery;

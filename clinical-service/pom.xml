@@ -67,7 +67,7 @@
         </dependency>
         <dependency>
             <groupId>com.clinic.c46</groupId>
-            <artifactId>identity-contract</artifactId>
+            <artifactId>organization-contract</artifactId>
             <version>0.0.1-SNAPSHOT</version>
         </dependency>
         <dependency>
