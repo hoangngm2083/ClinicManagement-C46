@@ -48,7 +48,7 @@ AI-powered chatbot service for clinic management and appointment booking using L
 ### 1. Clone and Setup
 
 ```bash
-cd AIService
+cd ai-service
 cp env.example .env
 # Edit .env with your configuration
 ```
@@ -266,7 +266,7 @@ python -m uvicorn app.main:app --reload --log-level debug
 
 ### Project Structure
 ```
-AIService/
+ai-service/
 ├── app/
 │   ├── agents/          # AI agent core logic
 │   ├── rag/            # RAG pipeline and vector store

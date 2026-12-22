@@ -86,13 +86,13 @@ curl -s http://localhost:8080/api/staff?page=1
    docker network inspect clinic-management-c46_c46-net
    ```
 
-3. Kiểm tra timeout settings trong `AIService/app/services/clinic_api.py`
+3. Kiểm tra timeout settings trong `ai-service/app/services/clinic_api.py`
 
 ## 🧪 Test Sau Khi Fix
 
 ### Chạy script diagnostics:
 ```bash
-cd AIService
+cd ai-service
 source venv/bin/activate
 python scripts/fix_connections.py
 ```
@@ -167,7 +167,7 @@ docker-compose restart ai-service
 curl http://localhost:8000/health
 
 # Run diagnostics
-cd AIService && source venv/bin/activate && python scripts/fix_connections.py
+cd ai-service && source venv/bin/activate && python scripts/fix_connections.py
 ```
 
 ## ⚠️ Lưu Ý

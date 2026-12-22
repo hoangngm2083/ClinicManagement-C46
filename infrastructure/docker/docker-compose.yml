@@ -230,7 +230,7 @@ services:
       - c46-net
 
   ai-service:
-    build: ../../AIService
+    build: ../../ai-service
     restart: unless-stopped
     depends_on:
       postgres:

@@ -38,13 +38,13 @@ Tests cho **LangGraph memory functionality**:
 
 ### Chạy tất cả tests
 ```bash
-cd AIService
+cd ai-service
 pytest tests/
 ```
 
 ### Chạy với script
 ```bash
-cd AIService
+cd ai-service
 ./tests/run_all_tests.sh
 ```
 

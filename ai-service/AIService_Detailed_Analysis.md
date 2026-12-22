@@ -1,8 +1,8 @@
-# Phân Tích Chi Tiết Module AIService
+# Phân Tích Chi Tiết Module ai-service
 
 ## 📋 Tổng quan
 
-AIService là một module chatbot AI thông minh được xây dựng bằng **LangChain** và **OpenAI GPT-4o**, phục vụ cho hệ thống quản lý phòng khám đa khoa C46. Module này cung cấp khả năng tư vấn thông tin chính xác về phòng khám và hỗ trợ đặt lịch khám bệnh cho bệnh nhân thông qua giao tiếp tự nhiên.
+ai-service là một module chatbot AI thông minh được xây dựng bằng **LangChain** và **OpenAI GPT-4o**, phục vụ cho hệ thống quản lý phòng khám đa khoa C46. Module này cung cấp khả năng tư vấn thông tin chính xác về phòng khám và hỗ trợ đặt lịch khám bệnh cho bệnh nhân thông qua giao tiếp tự nhiên.
 
 ## 🎯 Chức năng chính và mức độ hoàn thiện
 
@@ -233,7 +233,7 @@ Agent:
 
 ## 🎯 Kết luận
 
-AIService là một implementation production-ready của AI Agent cho healthcare domain, với:
+ai-service là một implementation production-ready của AI Agent cho healthcare domain, với:
 
 - **Hoàn thiện cao**: 5/5 chức năng chính đã working
 - **Technology stack**: Modern (LangChain, GPT-4o, ChromaDB)

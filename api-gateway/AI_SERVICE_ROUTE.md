@@ -19,8 +19,8 @@ AI Service đã được thêm vào API Gateway với route `/api/ai/**`. Tất 
 1. `application.properties` - Default configuration (local)
 2. `application-docker.properties` - Docker configuration
 3. `application-local.properties` - Local development configuration
-4. `AIService/app/config/settings.py` - Added `ai_api_prefix` setting
-5. `AIService/app/main.py` - Updated all endpoints to use `/ai` prefix
+4. `ai-service/app/config/settings.py` - Added `ai_api_prefix` setting
+5. `ai-service/app/main.py` - Updated all endpoints to use `/ai` prefix
 
 ## 🌐 Endpoints Available Through Gateway
 
@@ -187,5 +187,5 @@ curl http://localhost:8080/api/ai/health
 - `api-gateway/src/main/resources/application.properties`
 - `api-gateway/src/main/resources/application-docker.properties`
 - `api-gateway/src/main/resources/application-local.properties`
-- `AIService/app/main.py` - AI Service endpoints
+- `ai-service/app/main.py` - AI Service endpoints
 

@@ -19,7 +19,7 @@ find . -name "*.java" -not -path "*/target/*" -not -path "*/bin/*" -not -path "*
 
 Sub-step đầu tiên xoá `*/bin/` và thêm vào `.gitignore`.
 
-**A2. `AIService/venv` + `AIService/.venv`** có hàng chục nghìn file Python. Không grep toàn repo mà không lọc.
+**A2. `ai-service/venv` + `ai-service/.venv`** có hàng chục nghìn file Python. Không grep toàn repo mà không lọc.
 
 **A3. Lệnh Maven phải có 3 flag override** (JDK 25 + Lombok):
 `-Dlombok.version=1.18.44 -Dmaven-compiler-plugin.version=3.13.0 -Dmaven.compiler.proc=full`.
@@ -212,7 +212,7 @@ build:
 ```
 
 **D2. `.dockerignore` ở repo root là bắt buộc** khi context = root: loại `**/target`, `**/bin`,
-`AIService/venv`, `AIService/.venv`, `.git`, `.env*`, `logs`, `infrastructure`.
+`ai-service/venv`, `ai-service/.venv`, `.git`, `.env*`, `logs`, `infrastructure`.
 Không có nó, mỗi lần build gửi hàng trăm MB vào daemon.
 
 **D3. 🔴 `JAVA_OPTS` trong compose hiện đang bị bỏ qua.** `ENTRYPOINT ["java","-jar","/app.jar"]` (exec form)
@@ -247,7 +247,7 @@ Mount named volume `m2-cache:/root/.m2`, nếu không mỗi lần khởi động
 **D10. `container_name` cố định chặn scale; `version: "3.9"` đã bị Compose v2 bỏ qua.** Gỡ khi refactor.
 
 **D11. 🔴 Đổi tên service trong compose = đổi DNS nội bộ.** Phải sửa đồng bộ: compose (3 file),
-gateway properties (3 file), `infrastructure/nginx/`, `AIService/app/config/settings.py` (`clinic_api_base_url`),
+gateway properties (3 file), `infrastructure/nginx/`, `ai-service/app/config/settings.py` (`clinic_api_base_url`),
 `infrastructure/env/.env.prod.example`, `infrastructure/deploy/ec2.push.sh`. Sót một chỗ ⇒ 502 ở đúng một luồng.
 
 **D12. `.env` được nạp qua `env_file` chỉ ở vài service** (ví dụ file-service). Khi gộp service, tập biến môi

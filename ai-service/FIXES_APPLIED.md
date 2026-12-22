@@ -37,7 +37,7 @@ ERROR: type "vector" does not exist
 - Code was trying to get `response.get("output", "")` but output is actually in `agent_outcome.return_values["output"]`
 
 **Solution**:
-- Updated `AIService/app/agents/langgraph_agent.py` to correctly extract output:
+- Updated `ai-service/app/agents/langgraph_agent.py` to correctly extract output:
   ```python
   agent_outcome = response.get("agent_outcome")
   if agent_outcome and hasattr(agent_outcome, "return_values"):
@@ -101,7 +101,7 @@ asyncio.run(test())
 ## 📝 Files Modified
 
 1. `docker-compose.yml` - Updated PostgreSQL image to `pgvector/pgvector:pg15`
-2. `AIService/app/agents/langgraph_agent.py` - Fixed output extraction from LangGraph response
+2. `ai-service/app/agents/langgraph_agent.py` - Fixed output extraction from LangGraph response
 3. `docker/postgres/Dockerfile` - Created (uses pgvector base image)
 
 ## ✅ Summary

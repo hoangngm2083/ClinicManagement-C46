@@ -16,14 +16,14 @@ Bộ test bao gồm:
 ### 1. Chạy tất cả tests
 
 ```bash
-cd AIService
+cd ai-service
 pytest tests/
 ```
 
 ### 2. Sử dụng script bash
 
 ```bash
-cd AIService
+cd ai-service
 ./tests/run_all_tests.sh
 ```
 
@@ -35,7 +35,7 @@ Với coverage:
 ### 3. Sử dụng script Python
 
 ```bash
-cd AIService
+cd ai-service
 python tests/run_tests.py
 ```
 

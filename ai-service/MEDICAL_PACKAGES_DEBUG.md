@@ -31,7 +31,7 @@ Dữ liệu gói khám trong system prompt (dòng 60 của `prompts.py`) có th�
 
 ### 1. Chạy script kiểm tra
 ```bash
-cd AIService
+cd ai-service
 python3 scripts/check_medical_packages.py
 ```
 
@@ -86,7 +86,7 @@ Trong `prompts.py`, hàm `build_dynamic_system_prompt()`:
 - Endpoint: `POST /migrate/database` trong MedicalPackageService
 
 ### 4. Network connectivity
-- Kiểm tra kết nối giữa AIService và API Gateway
+- Kiểm tra kết nối giữa ai-service và API Gateway
 - Kiểm tra DNS resolution (`api-gateway`)
 
 ## Cách sửa
@@ -127,7 +127,7 @@ Trong `prompts.py`, hàm `build_dynamic_system_prompt()`:
 ## Monitoring
 
 Sau khi sửa, monitor:
-- Logs của AIService để xem sync có chạy không
+- Logs của ai-service để xem sync có chạy không
 - `/admin/sync-status` để xem lịch sync
 - `/admin/prompt-preview` để xem dữ liệu hiện tại
 

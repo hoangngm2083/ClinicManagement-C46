@@ -53,7 +53,7 @@ done
 
 # Check if we're in the right directory
 if [ ! -d "tests" ]; then
-    echo "❌ Error: tests directory not found. Please run from AIService directory."
+    echo "❌ Error: tests directory not found. Please run from ai-service directory."
     exit 1
 fi
 

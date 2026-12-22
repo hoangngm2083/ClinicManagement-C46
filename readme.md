@@ -24,7 +24,7 @@ The system consists of **4 services and an API gateway**, one per bounded contex
 | **booking-service** | 8086 | Patients, appointment booking (Saga), medical packages, payments (VNPay) | booking_db | `com.clinic.c46.booking` |
 | **clinical-service** | 9093 | Medical forms, Redis queue, examination workflow, results | clinical_db | `com.clinic.c46.clinical` |
 | **platform-service** | 8084 | Email notifications and file upload (AWS S3) | platform_db | `com.clinic.c46.platform` |
-| **AIService** (Python) | 8000 | AI chatbot with LangChain, RAG, and LangGraph | vector_db | - |
+| **ai-service** (Python) | 8000 | AI chatbot with LangChain, RAG, and LangGraph | vector_db | - |
 
 Shared code lives in libraries, not services: `platform-starter` (Axon, retry, cache, error handling, JWT verification as Spring Boot auto-configuration), `platform-archunit` (architecture rules, test scope only) and one `<context>-contract` per service (`organization-`, `booking-`, `clinical-`, `platform-contract`) holding the events, queries and DTOs that context publishes. A service may depend on another context only through its contract, never on its classes.
 

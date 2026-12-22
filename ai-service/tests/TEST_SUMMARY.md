@@ -59,7 +59,7 @@
 ## 📁 Cấu Trúc Files
 
 ```
-AIService/tests/
+ai-service/tests/
 ├── __init__.py
 ├── conftest.py              # Test fixtures và mocks
 ├── test_health.py           # Health check tests (đã có)
@@ -72,7 +72,7 @@ AIService/tests/
 ├── README.md                # ✅ MỚI - Tài liệu tests
 └── TEST_SUMMARY.md          # ✅ MỚI - File này
 
-AIService/
+ai-service/
 ├── pytest.ini               # ✅ MỚI - Pytest config
 └── TESTING.md               # ✅ MỚI - Hướng dẫn test
 ```
@@ -81,13 +81,13 @@ AIService/
 
 ### Chạy tất cả tests:
 ```bash
-cd AIService
+cd ai-service
 pytest tests/
 ```
 
 ### Chạy với script:
 ```bash
-cd AIService
+cd ai-service
 ./tests/run_all_tests.sh
 ```
 

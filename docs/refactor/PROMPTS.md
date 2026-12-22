@@ -25,7 +25,7 @@ Chỉ thực hiện S1.3a. Không làm sub-step khác, không sửa gì ngoài p
 
 Ràng buộc:
 - Dùng git mv khi di chuyển file. Không tạo mới + xoá.
-- Không sửa file trong */target/, */bin/, AIService/venv.
+- Không sửa file trong */target/, */bin/, ai-service/venv.
 - Không đổi public REST path, không đổi tên field DTO.
 - Không xoá/viết lại test cũ; test đổi package thì git mv + sửa import.
 - Nếu phát hiện việc cần làm ngoài phạm vi: ghi vào docs/refactor/FINDINGS.md, không sửa.
@@ -67,7 +67,7 @@ Ràng buộc:
 - Dùng git mv khi di chuyển file. Không tạo mới + xoá.
 - Không đổi public REST path, không đổi tên field JSON. Đây là đổi ranh giới nội bộ.
 - Giữ nguyên @ProcessingGroup, tên @Table, tên class saga và event (TRAPS B3/B4, C9).
-- Không sửa file trong */target/, */bin/, AIService/venv.
+- Không sửa file trong */target/, */bin/, ai-service/venv.
 - Không xoá/viết lại test cũ; test đổi package thì git mv + sửa import.
 - Nếu phát hiện việc cần làm ngoài phạm vi: ghi vào docs/refactor/FINDINGS.md, không sửa.
 

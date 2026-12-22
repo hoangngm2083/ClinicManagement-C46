@@ -1,6 +1,6 @@
-# luồng hoạt động & Cơ chế AIService
+# luồng hoạt động & Cơ chế ai-service
 
-Tài liệu này giải thích chi tiết về kiến trúc, luồng xử lý và cơ chế hoạt động của AIService, đặc biệt tập trung vào LangGraph, RAG và cách các thành phần kết nối với nhau.
+Tài liệu này giải thích chi tiết về kiến trúc, luồng xử lý và cơ chế hoạt động của ai-service, đặc biệt tập trung vào LangGraph, RAG và cách các thành phần kết nối với nhau.
 
 ## 1. Tổng quan kiến trúc
 

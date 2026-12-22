@@ -143,9 +143,9 @@ thì không.
    checkpoint `wip: <sub-step>` cục bộ để có đường lùi, rồi squash toàn bộ thành một commit trước khi merge
    (TRAPS E1). Không gộp hai sub-step vào một lượt làm.
 3. Dùng `git mv` khi di chuyển file (giữ history, thấy rename trong diff).
-4. Không sửa file trong `*/target/`, `*/bin/`, `AIService/venv`, `AIService/.venv`.
+4. Không sửa file trong `*/target/`, `*/bin/`, `ai-service/venv`, `ai-service/.venv`.
 5. Không commit `.env`, `.env.prod`.
-6. Không đụng `AIService/` (trừ biến môi trường trong compose nếu tên service đổi).
+6. Không đụng `ai-service/` (trừ biến môi trường trong compose nếu tên service đổi).
 7. Không "dọn dẹp tiện tay": không đổi tên biến, không format lại file, không dịch comment tiếng Việt cũ.
 
 ## 5. Lệnh build (bắt buộc, theo CLAUDE.md)
