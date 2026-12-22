@@ -40,10 +40,11 @@ class ExaminationQueryHandlerTest {
     @Test
     @DisplayName("The query handler does not depend on the authorized read service at all")
     void doesNotDependOnTheAuthorizedReadService() {
-        assertThat(Arrays.stream(ExaminationQueryHandler.class.getDeclaredFields())
+        boolean dependsOnReadService = Arrays.stream(ExaminationQueryHandler.class.getDeclaredFields())
                 .map(Field::getType)
-                .toList())
+                .anyMatch(ExaminationReadService.class::equals);
+        assertThat(dependsOnReadService)
                 .as("the author filter here would hide the examination from the very person working on it")
-                .doesNotContain(ExaminationReadService.class);
+                .isFalse();
     }
 }

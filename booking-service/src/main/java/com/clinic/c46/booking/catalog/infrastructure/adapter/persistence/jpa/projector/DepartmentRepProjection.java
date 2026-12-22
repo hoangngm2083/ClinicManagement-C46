@@ -53,7 +53,8 @@ public class DepartmentRepProjection {
     }
 
     private void remove(DepartmentViewRep department) {
-        if (services.existsByDepartmentId(department.getId())) {
+        // A deleted service no longer counts as using the department.
+        if (services.existsByDepartmentIdAndDeletedAtIsNull(department.getId())) {
             department.markDeleted();
             departmentRepo.save(department);
             return;

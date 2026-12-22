@@ -6,6 +6,7 @@ import java.util.Set;
 import com.clinic.c46.clinical.workflow.infrastructure.adapter.persistence.jpa.projection.ServiceRepView;
 import com.clinic.c46.clinical.workflow.application.port.out.PackageRepViewRepository;
 import org.axonframework.config.ProcessingGroup;
+import com.clinic.c46.clinical.workflow.domain.event.MedicalFormCompletedEvent;
 import com.clinic.c46.clinical.workflow.domain.event.MedicalFormCreatedEvent;
 import com.clinic.c46.clinical.workflow.infrastructure.adapter.persistence.jpa.projection.MedicalFormView;
 import com.clinic.c46.clinical.workflow.application.port.out.MedicalFormViewRepository;
@@ -36,6 +37,16 @@ public class MedicalFormViewProjector {
                 .build();
         medicalFormView.markCreated();
         medicalFormViewRepository.save(medicalFormView);
+    }
+
+    @EventHandler
+    public void on(MedicalFormCompletedEvent event) {
+        medicalFormViewRepository.findById(event.medicalFormId())
+                .ifPresent(form -> {
+                    form.setMedicalFormStatus(event.status());
+                    form.markUpdated();
+                    medicalFormViewRepository.save(form);
+                });
     }
 
     private Set<String> currentServiceIds(Set<String> packageIds) {

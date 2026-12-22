@@ -29,11 +29,11 @@ class DepartmentRepProjectionTest {
     private DepartmentRepProjection projection;
 
     @Test
-    @DisplayName("A department a service belongs to is only marked as deleted")
+    @DisplayName("A department a live service belongs to is only marked as deleted")
     void marksReferencedDepartment() {
         DepartmentViewRep department = DepartmentViewRep.builder().id("d1").build();
         when(departments.findById("d1")).thenReturn(Optional.of(department));
-        when(services.existsByDepartmentId("d1")).thenReturn(true);
+        when(services.existsByDepartmentIdAndDeletedAtIsNull("d1")).thenReturn(true);
 
         projection.on(new DepartmentDeletedEvent("d1"));
 
@@ -42,7 +42,7 @@ class DepartmentRepProjectionTest {
     }
 
     @Test
-    @DisplayName("A department without services is removed")
+    @DisplayName("A department without live services is removed")
     void removesUnreferencedDepartment() {
         DepartmentViewRep department = DepartmentViewRep.builder().id("d1").build();
         when(departments.findById("d1")).thenReturn(Optional.of(department));
