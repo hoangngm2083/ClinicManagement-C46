@@ -202,10 +202,10 @@ Command tạm nằm trong contract (D8, bước 3 xoá): `CreateAccountCommand`,
 
 | # | Hiện trạng | Tác động | Đề xuất |
 |---|---|---|---|
-| F103 | `PatientRep` nằm cùng processing group với `ExaminationViewProjector`; token của group đã đi qua các `PatientCreatedEvent` cũ | trên môi trường đã có dữ liệu, bệnh nhân cũ không có trong replica: tạo phiếu khám trả "Patient Not Found" | dừng clinical, xoá dòng `token_entry` của `com.clinic.c46.clinical.examination.infrastructure.adapter.persistence.projector`, khởi động lại để replay |
+| F103 | `PatientRep` nằm cùng processing group với `ExaminationViewProjector`; token của group đã đi qua các `PatientCreatedEvent` cũ | trên môi trường đã có dữ liệu, bệnh nhân cũ không có trong replica: tạo phiếu khám trả "Patient Not Found" | dừng clinical, xoá dòng `token_entry` và `dead_letter_entry` của `com.clinic.c46.clinical.examination.infrastructure.adapter.persistence.projector`, khởi động lại để replay. Còn dead letter thì Axon xếp tiếp event replay của phiếu đó vào DLQ. Replay ghi đè `ExamView`: thử trên bản sao DB trước |
 | F104 | `appointment.medical_package_id` còn khoá ngoại tới bảng replica đã gỡ (`ddl-auto=update` không xoá) | DB cũ: không đặt được lịch cho gói khám tạo sau thay đổi | chạy một lần `infrastructure/db/drop-booking-package-replica-fk.sql` |
 | F105 | `AppointmentCreatedEvent` không mang giá; `AppointmentProjection` chỉ giữ được giá cũ khi dòng view còn | rebuild vào bảng trống lấy giá catalog hiện tại | đưa `snapshotPrice`, `priceVersion` vào event |
-| F106 | `InvoiceCreatedEvent` cũ không có `patientId`, `packages` | rebuild vào bảng trống: hoá đơn cũ thiếu bệnh nhân và gói, tổng tiền = `snapshotPrice` hoặc 0. `MedicalFormBillingRequestedEvent` cũ (thiếu `packageIds`) rơi vào DLQ | môi trường dev: chấp nhận; có dữ liệu thật thì viết upcaster |
+| F106 | `InvoiceCreatedEvent` cũ không có `patientId`, `packages` | chưa có dòng view thì event vào DLQ (rebuild vào bảng trống, hoặc processor còn trễ lúc deploy). `MedicalFormBillingRequestedEvent` cũ (thiếu `packageIds`) rơi vào DLQ | môi trường dev: chấp nhận; có dữ liệu thật thì viết upcaster |
 | F107 | Kiểm tra nhân viên vẫn là query sang organization, không dùng `DoctorRepView` | tạo kết quả khám hỏng khi organization sập | `staffId` không chắc là bác sĩ; cần `Staff*Event` trong contract rồi mới dựng `StaffRep` |
 | F108 | Booking không công bố `PatientDeletedEvent` (S4) | `PatientRep` không bao giờ xoá | công bố event khi có yêu cầu xoá thật |
 | F109 | `CreateSlotScheduler` tạo slot cho cả gói khám đã xoá mềm (có từ trước) | slot thừa | lọc `deletedAt` trong `PackageLookup.findAll` |
@@ -213,3 +213,5 @@ Command tạm nằm trong contract (D8, bước 3 xoá): `CreateAccountCommand`,
 | F111 | `TransactionController` lấy `Staff-Id` từ header do client gửi (cùng loại lỗi F89) | giả mạo người lập giao dịch | lấy từ `CallerContext` |
 | F112 | IPN VNPay gửi lại cho giao dịch đã xong trả HTTP 400 `IllegalStateException` thay vì `RspCode 02` | VNPay coi là lỗi và gửi lại nhiều lần | trả `02 Order already confirmed` |
 | F113 | `docs/refactor/smoke/e2e-booking.sh` còn đăng nhập `admin` và cổng 8080 cố định | script không chạy được | đổi sang `admin@clinic.local`, cho truyền `GW` |
+| F114 | Replica bị xoá ở bản gốc: còn được tham chiếu thì xoá mềm, không thì xoá cứng (dịch vụ, gói, bác sĩ, khoa) | phiếu khám tạo trước thay đổi này không có `medical_form_service`: dịch vụ đã gỡ khỏi gói và chưa vào hàng đợi vẫn bị xoá cứng | môi trường dev: chấp nhận; có dữ liệu thật thì backfill `medical_form_service` |
+| F115 | R16 ghép điều kiện bằng `nameMatching(..).or(..)` nên không bắt được gì từ lúc thêm; đã sửa và có test âm. Bốn service không có vi phạm | đã sửa | — |

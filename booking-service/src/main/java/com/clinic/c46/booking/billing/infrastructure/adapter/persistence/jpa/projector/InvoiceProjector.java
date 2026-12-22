@@ -37,9 +37,13 @@ public class InvoiceProjector {
 
     @EventHandler
     public void on(InvoiceCreatedEvent event) {
-        // Events stored before the snapshot was added cannot rebuild a row better than the one already there.
-        if (event.patientId() == null && invoiceRepository.existsById(event.invoiceId())) {
-            return;
+        // Events stored before the snapshot was added carry no patient: keep the row that is there, and without
+        // one dead-letter the event instead of writing an invoice that belongs to nobody.
+        if (event.patientId() == null) {
+            if (invoiceRepository.existsById(event.invoiceId())) {
+                return;
+            }
+            throw new IllegalStateException("InvoiceCreatedEvent without a patient: " + event.invoiceId());
         }
         Set<MedicalPackageRep> packages = Optional.ofNullable(event.packages()).orElse(List.of()).stream()
                 .map(p -> new MedicalPackageRep(p.id(), p.name(), p.price(), p.priceVersion()))

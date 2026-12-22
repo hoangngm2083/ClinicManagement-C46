@@ -1,6 +1,7 @@
 package com.clinic.c46.clinical.workflow.infrastructure.adapter.persistence.jpa.projector;
 
 
+import com.clinic.c46.clinical.workflow.application.port.out.MedicalFormViewRepository;
 import org.axonframework.config.ProcessingGroup;
 import com.clinic.c46.booking.contract.dto.MedicalPackagePrice;
 import com.clinic.c46.booking.contract.event.MedicalPackageCreatedEvent;
@@ -30,6 +31,7 @@ import java.util.stream.Collectors;
 public class PackageRepViewProjector {
     private final PackageRepViewRepository packageRepViewRepository;
     private final ServiceRepViewRepository serviceRepViewRepository;
+    private final MedicalFormViewRepository medicalFormViewRepository;
 
     @EventHandler
     @Retryable(
@@ -131,7 +133,16 @@ public class PackageRepViewProjector {
     )
     public void handle(MedicalPackageDeletedEvent event) {
         packageRepViewRepository.findById(event.medicalPackageId())
-                .ifPresent(packageRepViewRepository::delete);
+                .ifPresent(this::remove);
+    }
+
+    private void remove(PackageRepView medicalPackage) {
+        if (medicalFormViewRepository.existsByPackageId(medicalPackage.getId())) {
+            medicalPackage.markDeleted();
+            packageRepViewRepository.save(medicalPackage);
+            return;
+        }
+        packageRepViewRepository.delete(medicalPackage);
     }
 
 

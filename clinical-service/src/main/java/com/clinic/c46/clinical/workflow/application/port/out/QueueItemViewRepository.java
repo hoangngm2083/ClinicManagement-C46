@@ -8,6 +8,8 @@ import java.util.Optional;
 
 public interface QueueItemViewRepository extends JpaRepository<QueueItemView, String> {
 
+    boolean existsByServiceId(String serviceId);
+
     boolean existsByStaffIdAndStatus(String staffId, QueueItemStatus status);
 
     Optional<QueueItemView> findByStaffIdAndStatus(String staffId, QueueItemStatus status);

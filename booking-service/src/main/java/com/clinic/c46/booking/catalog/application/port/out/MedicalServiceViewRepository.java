@@ -6,4 +6,5 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 public interface MedicalServiceViewRepository extends JpaRepository<MedicalServiceView, String>, JpaSpecificationExecutor<MedicalServiceView> {
 
+    boolean existsByDepartmentId(String departmentId);
 }

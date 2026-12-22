@@ -18,6 +18,7 @@ public class ReplicaDepartmentDirectory implements DepartmentDirectory {
     @Override
     public Set<String> existingIds(Set<String> departmentIds) {
         return departments.findAllById(departmentIds).stream()
+                .filter(department -> !department.isDeleted())
                 .map(DepartmentViewRep::getId)
                 .collect(Collectors.toSet());
     }

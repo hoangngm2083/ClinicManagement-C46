@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
@@ -115,6 +116,16 @@ class InvoiceProjectorTest {
         when(repository.existsById(INVOICE_ID)).thenReturn(true);
 
         projector.on(new InvoiceCreatedEvent(INVOICE_ID, MEDICAL_FORM_ID, null, null, null));
+
+        assertThat(store).isEmpty();
+    }
+
+    @Test
+    @DisplayName("An event without a snapshot and no existing row fails instead of writing an invoice")
+    void rejectsLegacyEventWithoutARow() {
+        assertThatThrownBy(() -> projector.on(
+                new InvoiceCreatedEvent(INVOICE_ID, MEDICAL_FORM_ID, null, null, null)))
+                .isInstanceOf(IllegalStateException.class);
 
         assertThat(store).isEmpty();
     }

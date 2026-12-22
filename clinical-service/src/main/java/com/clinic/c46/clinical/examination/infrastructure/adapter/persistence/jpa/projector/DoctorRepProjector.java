@@ -1,5 +1,6 @@
 package com.clinic.c46.clinical.examination.infrastructure.adapter.persistence.jpa.projector;
 
+import com.clinic.c46.clinical.examination.application.port.out.ExamViewRepository;
 import org.axonframework.config.ProcessingGroup;
 import com.clinic.c46.organization.contract.event.DoctorCreatedEvent;
 import com.clinic.c46.organization.contract.event.DoctorDeletedEvent;
@@ -18,6 +19,7 @@ import java.util.Optional;
 public class DoctorRepProjector {
 
     private final DoctorRepViewRepository repository;
+    private final ExamViewRepository examViews;
 
     @EventHandler
     public void on(DoctorCreatedEvent event) {
@@ -60,6 +62,16 @@ public class DoctorRepProjector {
 
     @EventHandler
     public void on(DoctorDeletedEvent event) {
-        repository.deleteById(event.doctorId());
+        repository.findById(event.doctorId())
+                .ifPresent(this::remove);
+    }
+
+    private void remove(DoctorRepView doctor) {
+        if (examViews.existsByResultsDoctorId(doctor.getId())) {
+            doctor.markDeleted();
+            repository.save(doctor);
+            return;
+        }
+        repository.delete(doctor);
     }
 }

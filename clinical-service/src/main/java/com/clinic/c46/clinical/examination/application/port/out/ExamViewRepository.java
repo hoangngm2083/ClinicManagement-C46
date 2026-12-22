@@ -14,4 +14,6 @@ public interface ExamViewRepository extends JpaRepository<ExamView, String>, Jpa
 
     @Query("SELECT DISTINCT e FROM ExamView e LEFT JOIN FETCH e.results WHERE e.id = :examId")
     Optional<ExamView> findByIdWithResults(@Param("examId") String examId);
+
+    boolean existsByResultsDoctorId(String doctorId);
 }

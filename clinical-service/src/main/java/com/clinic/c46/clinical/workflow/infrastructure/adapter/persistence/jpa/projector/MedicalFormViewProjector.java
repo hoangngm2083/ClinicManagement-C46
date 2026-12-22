@@ -1,6 +1,10 @@
 package com.clinic.c46.clinical.workflow.infrastructure.adapter.persistence.jpa.projector;
 
 
+import java.util.stream.Collectors;
+import java.util.Set;
+import com.clinic.c46.clinical.workflow.infrastructure.adapter.persistence.jpa.projection.ServiceRepView;
+import com.clinic.c46.clinical.workflow.application.port.out.PackageRepViewRepository;
 import org.axonframework.config.ProcessingGroup;
 import com.clinic.c46.clinical.workflow.domain.event.MedicalFormCreatedEvent;
 import com.clinic.c46.clinical.workflow.infrastructure.adapter.persistence.jpa.projection.MedicalFormView;
@@ -15,6 +19,7 @@ import org.springframework.stereotype.Component;
 public class MedicalFormViewProjector {
 
     private final MedicalFormViewRepository medicalFormViewRepository;
+    private final PackageRepViewRepository packageRepViewRepository;
 
     @EventHandler
     public void on(MedicalFormCreatedEvent event) {
@@ -24,12 +29,22 @@ public class MedicalFormViewProjector {
                 .id(event.medicalFormId())
                 .examinationId(event.examinationId())
                 .packageIds(event.packageIds())
+                .serviceIds(currentServiceIds(event.packageIds()))
                 .patientId(event.patientId())
                 .invoiceId(event.invoiceId())
                 .medicalFormStatus(event.status())
                 .build();
         medicalFormView.markCreated();
         medicalFormViewRepository.save(medicalFormView);
+    }
+
+    private Set<String> currentServiceIds(Set<String> packageIds) {
+        return packageRepViewRepository.findAllById(packageIds)
+                .stream()
+                .flatMap(medicalPackage -> medicalPackage.getServices().stream())
+                .filter(service -> !service.isDeleted())
+                .map(ServiceRepView::getId)
+                .collect(Collectors.toSet());
     }
 
 }

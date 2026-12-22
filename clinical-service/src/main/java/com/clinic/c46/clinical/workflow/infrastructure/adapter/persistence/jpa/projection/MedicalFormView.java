@@ -1,5 +1,9 @@
 package com.clinic.c46.clinical.workflow.infrastructure.adapter.persistence.jpa.projection;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.ElementCollection;
 import com.clinic.c46.platform.starter.persistence.BaseView;
 import jakarta.persistence.Cacheable;
 import jakarta.persistence.Entity;
@@ -27,4 +31,10 @@ public class MedicalFormView extends BaseView {
     private String examinationId;
     private String invoiceId;
     private Set<String> packageIds;
+
+    // What the packages held when the form was created; a package may drop a service later.
+    @ElementCollection
+    @CollectionTable(name = "medical_form_service", joinColumns = @JoinColumn(name = "medical_form_id"))
+    @Column(name = "service_id")
+    private Set<String> serviceIds;
 }

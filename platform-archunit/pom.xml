@@ -28,5 +28,12 @@
             <artifactId>junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Fixtures of the rules that match Axon annotations and gateways. -->
+        <dependency>
+            <groupId>org.axonframework</groupId>
+            <artifactId>axon-messaging</artifactId>
+            <version>${axon.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 </project>

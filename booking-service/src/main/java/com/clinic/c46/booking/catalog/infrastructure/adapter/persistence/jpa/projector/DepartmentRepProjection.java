@@ -1,5 +1,6 @@
 package com.clinic.c46.booking.catalog.infrastructure.adapter.persistence.jpa.projector;
 
+import com.clinic.c46.booking.catalog.application.port.out.MedicalServiceViewRepository;
 import com.clinic.c46.organization.contract.event.DepartmentDeletedEvent;
 import org.axonframework.config.ProcessingGroup;
 import com.clinic.c46.organization.contract.event.DepartmentCreatedEvent;
@@ -16,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ProcessingGroup("com.clinic.c46.booking.catalog.application.listener")
 public class DepartmentRepProjection {
     private final DepartmentViewRepRepository departmentRepo;
+    private final MedicalServiceViewRepository services;
 
 
     @EventHandler
@@ -46,6 +48,16 @@ public class DepartmentRepProjection {
     @EventHandler
     @Transactional
     public void on(DepartmentDeletedEvent ev) {
-        departmentRepo.deleteById(ev.departmentId());
+        departmentRepo.findById(ev.departmentId())
+                .ifPresent(this::remove);
+    }
+
+    private void remove(DepartmentViewRep department) {
+        if (services.existsByDepartmentId(department.getId())) {
+            department.markDeleted();
+            departmentRepo.save(department);
+            return;
+        }
+        departmentRepo.delete(department);
     }
 }

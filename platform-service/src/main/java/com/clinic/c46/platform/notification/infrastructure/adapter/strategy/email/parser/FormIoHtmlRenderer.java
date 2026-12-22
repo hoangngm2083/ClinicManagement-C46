@@ -278,13 +278,8 @@ public class FormIoHtmlRenderer implements FormTemplateParser {
         // Add special class for image fields to remove padding/background
         html.append("<div class='").append(VALUE_CLASS).append(" image-field-value'>");
 
-        // Handle array of files
-        if (valueNode.isArray()) {
-            renderImageGrid(valueNode, html);
-        } else if (valueNode.isObject()) {
-            // Single file
-            renderImageGrid(valueNode, html);
-        }
+        // A list of files, one file object, or a bare URL: the cell renderer tells them apart.
+        renderImageGrid(valueNode, html);
 
         html.append("</div>");
         html.append("</div>");

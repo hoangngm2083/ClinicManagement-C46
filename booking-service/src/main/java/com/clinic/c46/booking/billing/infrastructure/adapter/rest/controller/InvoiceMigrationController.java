@@ -103,29 +103,9 @@ public class InvoiceMigrationController {
                         return CompletableFuture.completedFuture(ResponseEntity.ok(response));
                     }
 
-                    // Step 2: Migrate invoices cho từng medical form
+                    // One form that cannot be billed must not stop the others.
                     List<CompletableFuture<Map<String, String>>> migrationFutures = medicalForms.stream()
-                            .map(medicalForm -> {
-                                String invoiceId = medicalForm.invoiceId();
-
-                                IssueInvoiceCommand command = IssueInvoiceCommand.builder()
-                                        .invoiceId(invoiceId)
-                                        .medicalFormId(medicalForm.id())
-                                        .patientId(medicalForm.patientId())
-                                        .packages(packageSnapshots.of(medicalForm.packageIds()))
-                                        .build();
-
-                                return commandGateway.send(command)
-                                        .thenApply(resp -> {
-                                            Map<String, String> result = new HashMap<>();
-                                            result.put("invoiceId", invoiceId);
-                                            result.put("medicalFormId", medicalForm.id());
-                                            result.put("patientId", medicalForm.patientId());
-                                            result.put("status", "CREATED");
-                                            log.debug("Invoice created: invoiceId={}, medicalFormId={}", invoiceId, medicalForm.id());
-                                            return result;
-                                        });
-                            })
+                            .map(this::migrateOne)
                             .collect(Collectors.toList());
 
                     return CompletableFuture.allOf(migrationFutures.toArray(new CompletableFuture[0]))
@@ -136,11 +116,13 @@ public class InvoiceMigrationController {
 
                                 Map<String, Object> response = new HashMap<>();
                                 response.put("totalMedicalForms", medicalForms.size());
-                                response.put("totalMigrated", results.size());
+                                long failed = results.stream().filter(r -> "FAILED".equals(r.get("status"))).count();
+                                response.put("totalMigrated", results.size() - failed);
+                                response.put("totalFailed", failed);
                                 response.put("migrationResults", results);
                                 response.put("status", "BATCH_MIGRATION_COMPLETED");
 
-                                log.info("Batch migration completed. Total migrated: {}/{}", results.size(), medicalForms.size());
+                                log.info("Batch migration completed. Total migrated: {}/{}", results.size() - failed, medicalForms.size());
                                 return ResponseEntity.status(HttpStatus.CREATED).body(response);
                             });
                 })
@@ -150,6 +132,31 @@ public class InvoiceMigrationController {
                     errorResponse.put("error", ex.getMessage());
                     errorResponse.put("status", "MIGRATION_FAILED");
                     return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
+                });
+    }
+
+    private CompletableFuture<Map<String, String>> migrateOne(MedicalFormDto medicalForm) {
+        Map<String, String> result = new HashMap<>();
+        result.put("invoiceId", medicalForm.invoiceId());
+        result.put("medicalFormId", medicalForm.id());
+        result.put("patientId", medicalForm.patientId());
+
+        return CompletableFuture.completedFuture(medicalForm)
+                .thenCompose(form -> commandGateway.send(IssueInvoiceCommand.builder()
+                        .invoiceId(form.invoiceId())
+                        .medicalFormId(form.id())
+                        .patientId(form.patientId())
+                        .packages(packageSnapshots.of(form.packageIds()))
+                        .build()))
+                .handle((response, error) -> {
+                    if (error == null) {
+                        result.put("status", "CREATED");
+                        return result;
+                    }
+                    log.warn("Invoice migration failed for medicalFormId={}", medicalForm.id(), error);
+                    result.put("status", "FAILED");
+                    result.put("error", String.valueOf(error.getMessage()));
+                    return result;
                 });
     }
 }

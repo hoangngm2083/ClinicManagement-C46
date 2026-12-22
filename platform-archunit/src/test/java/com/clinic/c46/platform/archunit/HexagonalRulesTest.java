@@ -158,4 +158,13 @@ class HexagonalRulesTest {
 
         assertTrue(message.contains("AsksBeta"), message);
     }
+
+    @Test
+    @DisplayName("R16 rejects an event handler that asks through the QueryGateway")
+    void projectorsDoNotCallOutRejectsAQueryingProjector() {
+        String message = violation(HexagonalRules.PROJECTORS_DO_NOT_CALL_OUT, fixtures("com.clinic.c46.zeta"));
+
+        assertTrue(message.contains("CallingProjector"), message);
+        assertFalse(message.contains("LocalProjector"), message);
+    }
 }

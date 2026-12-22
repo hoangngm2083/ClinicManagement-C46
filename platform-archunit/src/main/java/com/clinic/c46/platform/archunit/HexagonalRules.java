@@ -255,8 +255,9 @@ public final class HexagonalRules {
      */
     public static final ArchRule PROJECTORS_DO_NOT_CALL_OUT = noClasses()
             .that(haveMethodAnnotatedWithAnyOf("org.axonframework.eventhandling.EventHandler"))
-            .should().dependOnClassesThat(nameMatching("org\\.axonframework\\.queryhandling\\.QueryGateway")
-                    .or(resideInAPackage("..adapter.external..")))
+            .should().dependOnClassesThat(DescribedPredicate.describe("ask outside the projector",
+                    (JavaClass target) -> target.getName().equals("org.axonframework.queryhandling.QueryGateway")
+                            || resideInAPackage("..adapter.external..").test(target)))
             .allowEmptyShould(true)
             .as("R16 projectorsDoNotCallOut: a class with an @EventHandler method must not depend on QueryGateway "
                     + "or ..adapter.external..");

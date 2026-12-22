@@ -30,7 +30,10 @@ public class PackageViewReader {
 
         return packageRepViewRepository.findAll(spec).stream()
                 .map(p -> new PackageRepDto(p.getId(), p.getCurrentPrice(), p.getCurrentPriceVersion(),
-                        p.getServices().stream().map(serviceMapper::toDto).collect(Collectors.toSet())))
+                        p.getServices()
+                                .stream()
+                                .filter(service -> !service.isDeleted())
+                                .map(serviceMapper::toDto).collect(Collectors.toSet())))
                 .toList();
     }
 }

@@ -1,6 +1,9 @@
 package com.clinic.c46.clinical.workflow.infrastructure.adapter.persistence.jpa.projector;
 
 
+import com.clinic.c46.clinical.workflow.application.port.out.QueueItemViewRepository;
+import com.clinic.c46.clinical.workflow.application.port.out.MedicalFormViewRepository;
+import com.clinic.c46.clinical.workflow.application.port.out.PackageRepViewRepository;
 import org.axonframework.config.ProcessingGroup;
 import com.clinic.c46.booking.contract.event.MedicalServiceCreatedEvent;
 import com.clinic.c46.booking.contract.event.MedicalServiceDeletedEvent;
@@ -16,6 +19,9 @@ import org.springframework.stereotype.Component;
 @ProcessingGroup("com.clinic.c46.clinical.workflow.infrastructure.adapter.persistence.projector")
 public class ServiceRepViewProjector {
     private final ServiceRepViewRepository serviceRepViewRepository;
+    private final PackageRepViewRepository packageRepViewRepository;
+    private final MedicalFormViewRepository medicalFormViewRepository;
+    private final QueueItemViewRepository queueItemViewRepository;
 
     @EventHandler
     public void handle(MedicalServiceCreatedEvent event) {
@@ -56,7 +62,23 @@ public class ServiceRepViewProjector {
     @EventHandler
     public void handle(MedicalServiceDeletedEvent event) {
         serviceRepViewRepository.findById(event.medicalServiceId())
-                .ifPresent(serviceRepViewRepository::delete);
+                .ifPresent(this::remove);
+    }
+
+    // A row still referenced here is only marked: open forms must keep accepting results for it.
+    private void remove(ServiceRepView service) {
+        if (isInUse(service.getId())) {
+            service.markDeleted();
+            serviceRepViewRepository.save(service);
+            return;
+        }
+        serviceRepViewRepository.delete(service);
+    }
+
+    private boolean isInUse(String serviceId) {
+        return medicalFormViewRepository.existsByServiceIdsContaining(serviceId)
+                || packageRepViewRepository.existsByServicesId(serviceId)
+                || queueItemViewRepository.existsByServiceId(serviceId);
     }
 
 }

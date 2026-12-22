@@ -23,7 +23,7 @@ public class PackageQueryHandler {
         if (query.packageIds().isEmpty()) {
             return false;
         }
-        return packageRepViewRepository.countByIdIn(query.packageIds()) == query.packageIds().size();
+        return packageRepViewRepository.countByIdInAndDeletedAtIsNull(query.packageIds()) == query.packageIds().size();
     }
 
     @QueryHandler

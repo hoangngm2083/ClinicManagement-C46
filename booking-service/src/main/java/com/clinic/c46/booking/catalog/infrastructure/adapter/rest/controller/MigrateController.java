@@ -38,7 +38,7 @@ public class MigrateController {
       log.info("Starting database migration...");
 
       // Step 1: Query all department IDs
-      List<String> departments = departmentRepository.findAll().stream().map(DepartmentViewRep::getId).toList();
+      List<String> departments = departmentRepository.findAll().stream().filter(d -> !d.isDeleted()).map(DepartmentViewRep::getId).toList();
       log.info("Retrieved {} departments", departments.size());
 
       if (departments.isEmpty()) {
