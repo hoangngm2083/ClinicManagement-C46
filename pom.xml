@@ -43,7 +43,8 @@
     <mapstruct.version>1.6.3</mapstruct.version>
     <aws-sdk.version>2.40.7</aws-sdk.version>
     <archunit.version>1.4.1</archunit.version>
-    <!-- lombok.version comes from the Spring Boot BOM so the CLI -Dlombok.version override still applies -->
+    <!-- Boot 3.5.7 pins 1.18.42, which cannot process on JDK 25; IDE Maven import ignores CLI -D -->
+    <lombok.version>1.18.44</lombok.version>
   </properties>
 
   <dependencyManagement>
