@@ -2,7 +2,8 @@ package com.clinic.c46.platform.starter.security;
 
 import org.axonframework.commandhandling.CommandBus;
 import org.axonframework.queryhandling.QueryBus;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -39,10 +40,13 @@ public class PlatformSecurityAutoConfiguration {
      * Handlers of commands and queries run with the caller's identity in the {@code SecurityContext}. Event
      * processors deliberately get nothing: see {@link MessageAuth}.
      */
-    @Autowired
-    public void authenticateIncomingMessages(CommandBus commandBus, QueryBus queryBus,
-            CallerAuthenticationInterceptor interceptor) {
-        commandBus.registerHandlerInterceptor(interceptor);
-        queryBus.registerHandlerInterceptor(interceptor);
+    // Not an @Autowired method: building the buses needs beans of this class, which would close a cycle.
+    @Bean
+    public SmartInitializingSingleton authenticateIncomingMessages(ObjectProvider<CommandBus> commandBus,
+            ObjectProvider<QueryBus> queryBus, CallerAuthenticationInterceptor interceptor) {
+        return () -> {
+            commandBus.getObject().registerHandlerInterceptor(interceptor);
+            queryBus.getObject().registerHandlerInterceptor(interceptor);
+        };
     }
 }

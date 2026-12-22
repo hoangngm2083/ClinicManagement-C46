@@ -5,7 +5,8 @@ import com.clinic.c46.platform.starter.security.CallerMetadataDispatchIntercepto
 import com.clinic.c46.platform.starter.security.NoCallerContext;
 import org.axonframework.commandhandling.CommandBus;
 import org.axonframework.queryhandling.QueryBus;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingClass;
 import org.springframework.context.annotation.Bean;
@@ -37,10 +38,13 @@ public class MessageSecurityConfig {
         return new CallerMetadataDispatchInterceptor(callerContext);
     }
 
-    @Autowired
-    public void stampOutgoingMessages(CommandBus commandBus, QueryBus queryBus,
-            CallerMetadataDispatchInterceptor interceptor) {
-        commandBus.registerDispatchInterceptor(interceptor);
-        queryBus.registerDispatchInterceptor(interceptor);
+    // Not an @Autowired method: building the buses needs beans of this class, which would close a cycle.
+    @Bean
+    public SmartInitializingSingleton stampOutgoingMessages(ObjectProvider<CommandBus> commandBus,
+            ObjectProvider<QueryBus> queryBus, CallerMetadataDispatchInterceptor interceptor) {
+        return () -> {
+            commandBus.getObject().registerDispatchInterceptor(interceptor);
+            queryBus.getObject().registerDispatchInterceptor(interceptor);
+        };
     }
 }
