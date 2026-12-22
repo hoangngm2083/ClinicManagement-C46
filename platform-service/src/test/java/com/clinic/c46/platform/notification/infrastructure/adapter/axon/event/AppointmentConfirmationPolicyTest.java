@@ -1,23 +1,20 @@
 package com.clinic.c46.platform.notification.infrastructure.adapter.axon.event;
 
+import static com.clinic.c46.platform.notification.infrastructure.adapter.axon.event.NotificationPolicyTestConfig.MAX_ATTEMPTS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.clinic.c46.booking.contract.dto.AppointmentDetailsDto;
-import com.clinic.c46.booking.contract.event.AppointmentCreatedEvent;
+import com.clinic.c46.booking.contract.event.BookingCompletedEvent;
 import com.clinic.c46.platform.notification.application.port.out.AppointmentLookup;
-import com.clinic.c46.platform.notification.application.port.out.FormTemplateParser;
-import com.clinic.c46.platform.notification.application.port.out.SentNotificationRepository;
-import com.clinic.c46.platform.notification.application.service.notification.EmailVariablesAssembler;
-import com.clinic.c46.platform.notification.application.service.notification.NotificationDeduplicationGuard;
 import com.clinic.c46.platform.notification.application.service.notification.NotificationSenderService;
+import com.clinic.c46.platform.notification.application.service.notification.SentNotificationLedger;
 import com.clinic.c46.platform.notification.infrastructure.adapter.strategy.email.factory.EmailTemplateFactory;
 import java.util.LinkedHashSet;
 import java.util.Optional;
@@ -30,50 +27,30 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-import org.springframework.context.support.PropertySourcesPlaceholderConfigurer;
-import org.springframework.core.env.MapPropertySource;
-import org.springframework.retry.annotation.EnableRetry;
-
-import java.util.HashMap;
-import java.util.Map;
 
 /**
- * Retry AND dedupe must actually run - both need the Spring AOP proxy, so the bean comes from a real context,
- * not a plain {@code new AppointmentConfirmationPolicy(...)}. A {@code catch (Exception)} around the whole
- * handler would swallow the exception {@code @Retryable} needs, same trap as the command handler this replaced.
+ * The confirmation email hangs off {@code BookingCompletedEvent}, not {@code AppointmentCreatedEvent}: the saga
+ * can still compensate the whole booking after the appointment exists, and a confirmation for a booking that was
+ * then rejected cannot be taken back.
  */
 class AppointmentConfirmationPolicyTest {
-
-    private static final int MAX_ATTEMPTS = 3;
 
     private AnnotationConfigApplicationContext context;
     private AppointmentConfirmationPolicy policy;
     private AppointmentLookup appointmentLookup;
     private NotificationSenderService senderService;
-    private EmailTemplateFactory templateFactory;
-    private SentNotificationRepository sentNotifications;
+    private SentNotificationLedger ledger;
 
     @BeforeEach
     void setUp() {
-        context = new AnnotationConfigApplicationContext();
-        Map<String, Object> props = new HashMap<>();
-        props.put("app.public-base-url", "https://clinic.test");
-        props.put("retry.maxAttempts", MAX_ATTEMPTS);
-        props.put("retry.maxDelay", 10);
-        context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("test", props));
-        context.register(RetryTestConfig.class);
-        context.refresh();
-
+        context = NotificationPolicyTestConfig.start();
         policy = context.getBean(AppointmentConfirmationPolicy.class);
         appointmentLookup = context.getBean(AppointmentLookup.class);
         senderService = context.getBean(NotificationSenderService.class);
-        templateFactory = context.getBean(EmailTemplateFactory.class);
-        sentNotifications = context.getBean(SentNotificationRepository.class);
+        ledger = context.getBean(SentNotificationLedger.class);
 
-        when(templateFactory.renderTemplate(any(), any())).thenReturn("<html>ok</html>");
-        when(sentNotifications.existsById(anyString())).thenReturn(false);
+        when(context.getBean(EmailTemplateFactory.class).renderTemplate(any(), any())).thenReturn("<html>ok</html>");
+        when(ledger.claim(anyString(), anyString())).thenReturn(true);
     }
 
     @AfterEach
@@ -81,12 +58,12 @@ class AppointmentConfirmationPolicyTest {
         context.close();
     }
 
-    private static AppointmentCreatedEvent event() {
-        return AppointmentCreatedEvent.builder()
-                .appointmentId("appt-1").patientId("pat-1").slotId("slot-1").state("CREATED").build();
+    private static BookingCompletedEvent event() {
+        return BookingCompletedEvent.builder()
+                .bookingId("booking-1").appointmentId("appt-1").patientId("pat-1").build();
     }
 
-    private static EventMessage<AppointmentCreatedEvent> message() {
+    private static EventMessage<BookingCompletedEvent> message() {
         return GenericEventMessage.asEventMessage(event());
     }
 
@@ -127,7 +104,7 @@ class AppointmentConfirmationPolicyTest {
     }
 
     @Test
-    @DisplayName("A non-retryable error (e.g. SMTP refusal) must not fail the event silently")
+    @DisplayName("A refused send is not retried and does not fail the handler")
     void permanentFailureIsNotRetried() {
         when(appointmentLookup.findDetailsById(anyString())).thenReturn(Optional.of(appointment()));
         Mockito.doThrow(new IllegalStateException("SMTP 550"))
@@ -139,10 +116,10 @@ class AppointmentConfirmationPolicyTest {
     }
 
     @Test
-    @DisplayName("A redelivered event (already recorded as sent) is not sent twice")
+    @DisplayName("A redelivered event (already claimed) is not sent twice")
     void redeliveredEventIsNotResent() {
         when(appointmentLookup.findDetailsById(anyString())).thenReturn(Optional.of(appointment()));
-        when(sentNotifications.existsById(anyString())).thenReturn(true);
+        when(ledger.claim(anyString(), anyString())).thenReturn(false);
 
         policy.on(event(), message());
 
@@ -154,57 +131,5 @@ class AppointmentConfirmationPolicyTest {
     void maxAttemptsComesFromConfiguration() {
         assertThat(context.getEnvironment().getProperty("retry.maxAttempts", Integer.class))
                 .isEqualTo(MAX_ATTEMPTS);
-    }
-
-    @EnableRetry
-    @Configuration
-    static class RetryTestConfig {
-
-        @Bean
-        static PropertySourcesPlaceholderConfigurer placeholders() {
-            return new PropertySourcesPlaceholderConfigurer();
-        }
-
-        @Bean
-        AppointmentLookup appointmentLookup() {
-            return mock(AppointmentLookup.class);
-        }
-
-        @Bean
-        NotificationSenderService notificationSenderService() {
-            return mock(NotificationSenderService.class);
-        }
-
-        @Bean
-        EmailTemplateFactory emailTemplateFactory() {
-            return mock(EmailTemplateFactory.class);
-        }
-
-        @Bean
-        FormTemplateParser formTemplateParser() {
-            return mock(FormTemplateParser.class);
-        }
-
-        @Bean
-        EmailVariablesAssembler emailVariablesAssembler(FormTemplateParser parser) {
-            return new EmailVariablesAssembler(parser);
-        }
-
-        @Bean
-        SentNotificationRepository sentNotificationRepository() {
-            return mock(SentNotificationRepository.class);
-        }
-
-        @Bean
-        NotificationDeduplicationGuard notificationDeduplicationGuard(SentNotificationRepository repository) {
-            return new NotificationDeduplicationGuard(repository);
-        }
-
-        @Bean
-        AppointmentConfirmationPolicy appointmentConfirmationPolicy(AppointmentLookup appointmentLookup,
-                EmailTemplateFactory factory, EmailVariablesAssembler assembler, NotificationSenderService sender,
-                NotificationDeduplicationGuard dedupe) {
-            return new AppointmentConfirmationPolicy(appointmentLookup, factory, assembler, sender, dedupe);
-        }
     }
 }

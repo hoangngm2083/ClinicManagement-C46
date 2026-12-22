@@ -1,6 +1,6 @@
-package com.clinic.c46.clinical.examination.infrastructure.adapter.external.organization;
+package com.clinic.c46.clinical.infrastructure.adapter.external.organization;
 
-import com.clinic.c46.clinical.examination.application.port.out.StaffDirectory;
+import com.clinic.c46.clinical.application.port.out.StaffDirectory;
 import com.clinic.c46.organization.contract.query.ExistsStaffByIdQuery;
 import lombok.RequiredArgsConstructor;
 import org.axonframework.messaging.responsetypes.ResponseTypes;

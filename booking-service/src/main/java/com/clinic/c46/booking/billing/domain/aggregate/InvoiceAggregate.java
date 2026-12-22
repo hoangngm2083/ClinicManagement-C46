@@ -15,8 +15,10 @@ import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.axonframework.commandhandling.CommandHandler;
 import org.axonframework.eventsourcing.EventSourcingHandler;
+import org.axonframework.modelling.command.AggregateCreationPolicy;
 import org.axonframework.modelling.command.AggregateIdentifier;
 import org.axonframework.modelling.command.AggregateLifecycle;
+import org.axonframework.modelling.command.CreationPolicy;
 import org.axonframework.spring.stereotype.Aggregate;
 
 import java.math.BigDecimal;
@@ -44,8 +46,22 @@ public class InvoiceAggregate {
     private InvoiceStatus status;
     private BigDecimal snapshotPrice;
 
+    /**
+     * Issues the invoice, or does nothing if it already exists.
+     *
+     * <p>Not a constructor and not guarded by an exception: the event that triggers this command can be
+     * redelivered, and a duplicate must be a no-op the caller sees as success. Relying on the event store to
+     * reject the second append does not work - the failure reaches the policy as a
+     * {@code CommandExecutionException}, indistinguishable from any other handler error.
+     */
     @CommandHandler
-    public InvoiceAggregate(IssueInvoiceCommand command) {
+    @CreationPolicy(AggregateCreationPolicy.CREATE_IF_MISSING)
+    public void handle(IssueInvoiceCommand command) {
+        if (this.invoiceId != null) {
+            log.debug("[InvoiceAggregate] Ignoring duplicate IssueInvoiceCommand for invoice {}", this.invoiceId);
+            return;
+        }
+
         AggregateLifecycle.apply(InvoiceCreatedEvent.builder()
                 .invoiceId(command.invoiceId())
                 .medicalFormId(command.medicalFormId())

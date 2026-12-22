@@ -1,8 +1,9 @@
 package com.clinic.c46.platform.notification.infrastructure.adapter.axon.event;
 
+import static com.clinic.c46.platform.notification.infrastructure.adapter.axon.event.NotificationPolicyTestConfig.MAX_ATTEMPTS;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -11,38 +12,42 @@ import static org.mockito.Mockito.when;
 import com.clinic.c46.clinical.contract.dto.ExamDetailsDto;
 import com.clinic.c46.clinical.contract.event.ExaminationCompletedEvent;
 import com.clinic.c46.platform.notification.application.port.out.ExamLookup;
-import com.clinic.c46.platform.notification.application.port.out.FormTemplateParser;
-import com.clinic.c46.platform.notification.application.port.out.SentNotificationRepository;
-import com.clinic.c46.platform.notification.application.service.notification.EmailVariablesAssembler;
-import com.clinic.c46.platform.notification.application.service.notification.NotificationDeduplicationGuard;
 import com.clinic.c46.platform.notification.application.service.notification.NotificationSenderService;
+import com.clinic.c46.platform.notification.application.service.notification.SentNotificationLedger;
 import com.clinic.c46.platform.notification.infrastructure.adapter.strategy.email.factory.EmailTemplateFactory;
 import java.util.List;
 import java.util.Optional;
 import org.axonframework.eventhandling.EventMessage;
 import org.axonframework.eventhandling.GenericEventMessage;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 class ExamResultNotificationPolicyTest {
 
+    private AnnotationConfigApplicationContext context;
+    private ExamResultNotificationPolicy policy;
     private ExamLookup examLookup;
     private NotificationSenderService senderService;
-    private SentNotificationRepository sentNotifications;
-    private ExamResultNotificationPolicy policy;
+    private SentNotificationLedger ledger;
 
     @BeforeEach
     void setUp() {
-        examLookup = mock(ExamLookup.class);
-        senderService = mock(NotificationSenderService.class);
-        sentNotifications = mock(SentNotificationRepository.class);
-        EmailTemplateFactory templateFactory = mock(EmailTemplateFactory.class);
-        when(templateFactory.renderTemplate(any(), any())).thenReturn("<html>ok</html>");
+        context = NotificationPolicyTestConfig.start();
+        policy = context.getBean(ExamResultNotificationPolicy.class);
+        examLookup = context.getBean(ExamLookup.class);
+        senderService = context.getBean(NotificationSenderService.class);
+        ledger = context.getBean(SentNotificationLedger.class);
 
-        policy = new ExamResultNotificationPolicy(examLookup, templateFactory,
-                new EmailVariablesAssembler(mock(FormTemplateParser.class)), senderService,
-                new NotificationDeduplicationGuard(sentNotifications));
+        when(context.getBean(EmailTemplateFactory.class).renderTemplate(any(), any())).thenReturn("<html>ok</html>");
+        when(ledger.claim(anyString(), anyString())).thenReturn(true);
+    }
+
+    @AfterEach
+    void tearDown() {
+        context.close();
     }
 
     private static ExaminationCompletedEvent event() {
@@ -63,7 +68,6 @@ class ExamResultNotificationPolicyTest {
     @DisplayName("Data available -> the exam result email is sent once")
     void sendsTheExamResultEmail() {
         when(examLookup.findDetailsById("exam-1")).thenReturn(Optional.of(exam()));
-        when(sentNotifications.existsById(anyString())).thenReturn(false);
 
         policy.on(event(), message());
 
@@ -71,13 +75,24 @@ class ExamResultNotificationPolicyTest {
     }
 
     @Test
-    @DisplayName("A redelivered event is not sent twice")
+    @DisplayName("A redelivered event (already claimed) is not sent twice")
     void redeliveredEventIsNotResent() {
         when(examLookup.findDetailsById("exam-1")).thenReturn(Optional.of(exam()));
-        when(sentNotifications.existsById(anyString())).thenReturn(true);
+        when(ledger.claim(anyString(), anyString())).thenReturn(false);
 
         policy.on(event(), message());
 
+        verify(senderService, never()).sendEmail(anyString(), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("Data never arrives -> exactly maxAttempts tries, then @Recover handles it")
+    void stopsAfterMaxAttemptsAndRecovers() {
+        when(examLookup.findDetailsById(anyString())).thenReturn(Optional.empty());
+
+        assertThatCode(() -> policy.on(event(), message())).doesNotThrowAnyException();
+
+        verify(examLookup, times(MAX_ATTEMPTS)).findDetailsById(anyString());
         verify(senderService, never()).sendEmail(anyString(), anyString(), anyString(), anyString());
     }
 }

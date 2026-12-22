@@ -6,9 +6,9 @@ import org.axonframework.modelling.command.TargetAggregateIdentifier;
 
 /**
  * Internal to booking - dispatched only by {@code MedicalFormBillingPolicy} in reaction to clinical's
- * {@code MedicalFormBillingRequestedEvent}. {@code invoiceId} is derived deterministically from
- * {@code medicalFormId}, so a redelivered event sends this command twice with the same target id; the
- * aggregate it targets rejects the second one instead of billing the same form twice.
+ * {@code MedicalFormBillingRequestedEvent}, which carries the {@code invoiceId} the medical form already holds.
+ * A redelivered event therefore sends this command twice with the same target id, and the aggregate treats the
+ * second one as a no-op instead of billing the same form twice.
  */
 @Builder
 public record IssueInvoiceCommand(

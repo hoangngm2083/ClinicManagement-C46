@@ -42,20 +42,16 @@ public class ExamResultNotificationPolicy {
         ExamDetailsDto exam = requireData(
                 () -> examLookup.findDetailsById(event.examinationId()), "Exam", event.examinationId());
 
-        try {
-            dedupe.sendOnce(eventMessage.getIdentifier(), "exam-result", eventMessage.getTimestamp(),
-                    () -> {
-                        String html = emailTemplateFactory.renderTemplate(EmailTemplate.EXAM_RESULT,
-                                variablesAssembler.examResult(exam));
-                        notificationSenderService.sendEmail(exam.patientEmail(), exam.patientEmail(),
-                                EmailTemplate.EXAM_RESULT.getSubject(), html);
-                        log.info("[ExamResultNotificationPolicy] Exam result email sent to: {}", exam.patientEmail());
-                    });
-        } catch (Exception e) {
-            // Permanent (template render / SMTP): retrying will not help.
-            log.error("[ExamResultNotificationPolicy] Failed to send exam result email for: {}",
-                    event.examinationId(), e);
-        }
+        // A failed send is swallowed by the guard; anything that escapes is the store or the database, and that
+        // must reach the processor so the event is retried rather than quietly dropped.
+        dedupe.sendOnce(eventMessage.getIdentifier(), "exam-result", eventMessage.getTimestamp(),
+                () -> {
+                    String html = emailTemplateFactory.renderTemplate(EmailTemplate.EXAM_RESULT,
+                            variablesAssembler.examResult(exam));
+                    notificationSenderService.sendEmail(exam.patientEmail(), exam.patientEmail(),
+                            EmailTemplate.EXAM_RESULT.getSubject(), html);
+                    log.info("[ExamResultNotificationPolicy] Exam result email sent to: {}", exam.patientEmail());
+                });
     }
 
     private <T> T requireData(Supplier<Optional<T>> reader, String what, String id) {

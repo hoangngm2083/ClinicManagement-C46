@@ -5,7 +5,7 @@ import com.clinic.c46.clinical.examination.domain.command.AddResultCommand;
 import com.clinic.c46.clinical.examination.application.port.in.ExamDetailsLookup;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
 import com.clinic.c46.clinical.examination.application.port.out.MedicalServiceCatalog;
-import com.clinic.c46.clinical.examination.application.port.out.StaffDirectory;
+import com.clinic.c46.clinical.application.port.out.StaffDirectory;
 import com.clinic.c46.clinical.examination.application.service.examination.dto.ExamResultDto;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

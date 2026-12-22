@@ -2,7 +2,7 @@ package com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jp
 
 import org.axonframework.config.ProcessingGroup;
 import com.clinic.c46.booking.appointment.application.port.out.BookingStatusViewRepository;
-import com.clinic.c46.booking.appointment.domain.event.BookingCompletedEvent;
+import com.clinic.c46.booking.contract.event.BookingCompletedEvent;
 import com.clinic.c46.booking.appointment.domain.event.BookingRejectedEvent;
 import com.clinic.c46.booking.appointment.domain.event.SlotLockedEvent;
 import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.BookingStatusView;

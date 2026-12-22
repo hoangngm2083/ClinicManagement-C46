@@ -1,6 +1,7 @@
 package com.clinic.c46.booking.appointment.application.scheduler;
 
 import com.clinic.c46.booking.appointment.application.port.out.AppointmentViewRepository;
+import com.clinic.c46.booking.appointment.domain.command.MarkAppointmentAsRemindedCommand;
 import com.clinic.c46.booking.appointment.domain.enums.AppointmentState;
 import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.AppointmentView;
 import org.axonframework.commandhandling.gateway.CommandGateway;
@@ -68,7 +69,8 @@ class AppointmentReminderRetryTest {
 
         assertThatCode(() -> sender.send("appt-1")).doesNotThrowAnyException();
 
-        verify(commandGateway, times(2)).send(any());
+        verify(commandGateway, times(2))
+                .send(MarkAppointmentAsRemindedCommand.builder().appointmentId("appt-1").build());
     }
 
     @Test
@@ -81,7 +83,8 @@ class AppointmentReminderRetryTest {
                 .as("@Recover must run so the scheduler does not break mid-list")
                 .doesNotThrowAnyException();
 
-        verify(commandGateway, times(AppointmentReminderSender.MAX_ATTEMPTS)).send(any());
+        verify(commandGateway, times(AppointmentReminderSender.MAX_ATTEMPTS))
+                .send(MarkAppointmentAsRemindedCommand.builder().appointmentId("appt-1").build());
     }
 
     @Test
@@ -92,7 +95,7 @@ class AppointmentReminderRetryTest {
         sender.send("appt-1");
 
         verify(commandGateway, times(1))
-                .send(any(com.clinic.c46.booking.appointment.domain.command.MarkAppointmentAsRemindedCommand.class));
+                .send(any(MarkAppointmentAsRemindedCommand.class));
     }
 
     @Test

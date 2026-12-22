@@ -42,20 +42,17 @@ public class AppointmentReminderPolicy {
         AppointmentDetailsDto appointment = requireData(
                 () -> appointmentLookup.findDetailsById(event.appointmentId()), "Appointment", event.appointmentId());
 
-        try {
-            dedupe.sendOnce(eventMessage.getIdentifier(), "appointment-reminder", eventMessage.getTimestamp(),
-                    () -> {
-                        String html = emailTemplateFactory.renderTemplate(EmailTemplate.APPOINTMENT_REMINDER,
-                                variablesAssembler.appointmentReminder(appointment));
-                        notificationSenderService.sendEmail(appointment.getPatientEmail(),
-                                appointment.getPatientEmail(), EmailTemplate.APPOINTMENT_REMINDER.getSubject(), html);
-                        log.info("[AppointmentReminderPolicy] Appointment reminder email sent to: {}",
-                                appointment.getPatientEmail());
-                    });
-        } catch (Exception e) {
-            // Permanent (template render / SMTP): retrying will not help.
-            log.error("[AppointmentReminderPolicy] Failed to send reminder email for: {}", event.appointmentId(), e);
-        }
+        // A failed send is swallowed by the guard; anything that escapes is the store or the database, and that
+        // must reach the processor so the event is retried rather than quietly dropped.
+        dedupe.sendOnce(eventMessage.getIdentifier(), "appointment-reminder", eventMessage.getTimestamp(),
+                () -> {
+                    String html = emailTemplateFactory.renderTemplate(EmailTemplate.APPOINTMENT_REMINDER,
+                            variablesAssembler.appointmentReminder(appointment));
+                    notificationSenderService.sendEmail(appointment.getPatientEmail(),
+                            appointment.getPatientEmail(), EmailTemplate.APPOINTMENT_REMINDER.getSubject(), html);
+                    log.info("[AppointmentReminderPolicy] Appointment reminder email sent to: {}",
+                            appointment.getPatientEmail());
+                });
     }
 
     private <T> T requireData(Supplier<Optional<T>> reader, String what, String id) {

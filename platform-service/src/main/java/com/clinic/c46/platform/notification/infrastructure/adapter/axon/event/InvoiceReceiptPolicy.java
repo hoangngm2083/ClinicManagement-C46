@@ -47,19 +47,16 @@ public class InvoiceReceiptPolicy {
             return;
         }
 
-        try {
-            dedupe.sendOnce(eventMessage.getIdentifier(), "invoice-receipt", eventMessage.getTimestamp(),
-                    () -> {
-                        String html = emailTemplateFactory.renderTemplate(EmailTemplate.INVOICE_RECEIPT,
-                                variablesAssembler.invoiceReceipt(invoice));
-                        notificationSenderService.sendEmail(invoice.patientEmail(), invoice.patientEmail(),
-                                EmailTemplate.INVOICE_RECEIPT.getSubject(), html);
-                        log.info("[InvoiceReceiptPolicy] Invoice email sent to: {}", invoice.patientEmail());
-                    });
-        } catch (Exception e) {
-            // Permanent (template render / SMTP): retrying will not help.
-            log.error("[InvoiceReceiptPolicy] Failed to send invoice email for: {}", event.getInvoiceId(), e);
-        }
+        // A failed send is swallowed by the guard; anything that escapes is the store or the database, and that
+        // must reach the processor so the event is retried rather than quietly dropped.
+        dedupe.sendOnce(eventMessage.getIdentifier(), "invoice-receipt", eventMessage.getTimestamp(),
+                () -> {
+                    String html = emailTemplateFactory.renderTemplate(EmailTemplate.INVOICE_RECEIPT,
+                            variablesAssembler.invoiceReceipt(invoice));
+                    notificationSenderService.sendEmail(invoice.patientEmail(), invoice.patientEmail(),
+                            EmailTemplate.INVOICE_RECEIPT.getSubject(), html);
+                    log.info("[InvoiceReceiptPolicy] Invoice email sent to: {}", invoice.patientEmail());
+                });
     }
 
     private <T> T requireData(Supplier<Optional<T>> reader, String what, String id) {

@@ -10,6 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.axonframework.messaging.responsetypes.ResponseTypes;
 import org.axonframework.queryhandling.QueryGateway;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,6 +22,11 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
+/**
+ * Dev seeder. Off in production: it issues invoices for medical forms that may still have a live workflow saga,
+ * and {@code InvoiceCreatedEvent} is what pushes that saga on to the next step.
+ */
+@Profile("!prod")
 @RestController
 @RequestMapping("/migration/invoice")
 @RequiredArgsConstructor
@@ -48,7 +54,8 @@ public class InvoiceMigrationController {
                 .thenCompose(medicalFormDto -> {
                     log.info("Medical form found. Creating invoice for patient: {}", medicalFormDto.patientId());
 
-                    String invoiceId = UUID.randomUUID().toString();
+                    // The form's own invoiceId, so a re-run is a no-op instead of a second invoice.
+                    String invoiceId = medicalFormDto.invoiceId();
                     
                     IssueInvoiceCommand command = IssueInvoiceCommand.builder()
                             .invoiceId(invoiceId)
@@ -95,8 +102,8 @@ public class InvoiceMigrationController {
                     // Step 2: Migrate invoices cho từng medical form
                     List<CompletableFuture<Map<String, String>>> migrationFutures = medicalForms.stream()
                             .map(medicalForm -> {
-                                String invoiceId = UUID.randomUUID().toString();
-                                
+                                String invoiceId = medicalForm.invoiceId();
+
                                 IssueInvoiceCommand command = IssueInvoiceCommand.builder()
                                         .invoiceId(invoiceId)
                                         .medicalFormId(medicalForm.id())

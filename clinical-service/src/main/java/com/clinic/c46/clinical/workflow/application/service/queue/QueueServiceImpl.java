@@ -2,7 +2,7 @@ package com.clinic.c46.clinical.workflow.application.service.queue;
 
 import com.clinic.c46.clinical.workflow.application.port.in.QueueService;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
-import com.clinic.c46.clinical.workflow.application.port.out.StaffDirectory;
+import com.clinic.c46.clinical.application.port.out.StaffDirectory;
 import com.clinic.c46.clinical.workflow.application.dto.QueueItemDto;
 import com.clinic.c46.clinical.workflow.application.dto.QueueItemResponse;
 import com.clinic.c46.clinical.workflow.application.query.*;
@@ -105,7 +105,7 @@ public class QueueServiceImpl implements QueueService {
 
     /** Inverted on purpose: every caller asks "is this staff id unknown?" before refusing the request. */
     private boolean isStaffExisted(String staffId) {
-        return !staffDirectory.exists(staffId);
+        return !staffDirectory.existsNow(staffId);
     }
 
     private void handleException(String staffId, Throwable throwable) {

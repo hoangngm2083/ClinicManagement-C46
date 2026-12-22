@@ -131,4 +131,22 @@ class HexagonalRulesTest {
         assertTrue(message.contains("BadPolicy"), message);
         assertFalse(message.contains("GoodPolicy"), message);
     }
+
+    @Test
+    @DisplayName("R14 also reaches a policy that lives outside ..application.policy..")
+    void policiesOnlyCommandTheirOwnContextReachesAdapterPolicies() {
+        String message = violation(HexagonalRules.POLICIES_ONLY_COMMAND_THEIR_OWN_CONTEXT,
+                fixtures("com.clinic.c46.epsilon", "com.clinic.c46.beta"));
+
+        assertTrue(message.contains("OutsideAreaPolicy"), message);
+    }
+
+    @Test
+    @DisplayName("R14 does not flag a policy sending one of the two documented capability commands")
+    void policiesOnlyCommandTheirOwnContextAcceptsTheDocumentedExceptions() {
+        String message = violation(HexagonalRules.POLICIES_ONLY_COMMAND_THEIR_OWN_CONTEXT,
+                fixtures("com.clinic.c46.epsilon", "com.clinic.c46.beta"));
+
+        assertFalse(message.contains("SanctionedPolicy"), message);
+    }
 }

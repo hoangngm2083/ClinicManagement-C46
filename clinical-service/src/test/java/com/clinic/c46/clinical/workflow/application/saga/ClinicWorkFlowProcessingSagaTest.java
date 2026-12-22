@@ -97,14 +97,18 @@ class ClinicWorkFlowProcessingSagaTest {
 
     // --- happy path (chong regression) ---------------------------------------
 
+    /**
+     * The request must carry the form's own {@code invoiceId}: {@code MedicalFormView.invoiceId} is what the
+     * payment queue item later looks the invoice up by, so billing may not mint an id of its own.
+     */
     @Test
-    @DisplayName("Medical form created -> publish MedicalFormBillingRequestedEvent")
+    @DisplayName("Medical form created -> publish MedicalFormBillingRequestedEvent for the form's own invoiceId")
     void startsByCreatingTheInvoice() {
         fixture.givenNoPriorActivity()
                 .whenPublishingA(formCreated())
                 .expectActiveSagas(1)
                 .expectPublishedEvents(MedicalFormBillingRequestedEvent.builder()
-                        .medicalFormId(MEDICAL_FORM_ID).snapshotPrice(null).build());
+                        .medicalFormId(MEDICAL_FORM_ID).invoiceId(INVOICE_ID).snapshotPrice(null).build());
     }
 
     @Test

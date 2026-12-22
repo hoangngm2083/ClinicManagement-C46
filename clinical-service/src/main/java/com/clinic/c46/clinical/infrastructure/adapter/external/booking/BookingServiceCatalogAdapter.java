@@ -1,4 +1,4 @@
-package com.clinic.c46.clinical.examination.infrastructure.adapter.external.booking;
+package com.clinic.c46.clinical.infrastructure.adapter.external.booking;
 
 import com.clinic.c46.booking.contract.query.ExistsServiceByIdQuery;
 import com.clinic.c46.clinical.examination.application.port.out.MedicalServiceCatalog;

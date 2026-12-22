@@ -20,20 +20,22 @@ The system consists of **4 services and an API gateway**, one per bounded contex
 | Service | Port | Responsibility | Database | Java package |
 |---------|------|----------------|----------|--------------|
 | **api-gateway** | 8080 | Single entry point, JWT verification at the edge, routing | - | `com.clinic.c46.gateway` |
-| **organization-service** | 8081 | Authentication (JWT), staff, doctors, departments | organization_db | `com.clinic.c46.organization` |
+| **organization-service** | 8081 | Authentication (JWT), email verification, staff, doctors, departments | organization_db | `com.clinic.c46.organization` |
 | **booking-service** | 8086 | Patients, appointment booking (Saga), medical packages, payments (VNPay) | booking_db | `com.clinic.c46.booking` |
 | **clinical-service** | 9093 | Medical forms, Redis queue, examination workflow, results | clinical_db | `com.clinic.c46.clinical` |
 | **platform-service** | 8084 | Email notifications and file upload (AWS S3) | platform_db | `com.clinic.c46.platform` |
 | **AIService** (Python) | 8000 | AI chatbot with LangChain, RAG, and LangGraph | vector_db | - |
 
-Shared code lives in libraries, not services: `platform-starter` (Axon, retry, cache, error handling, JWT verification as Spring Boot auto-configuration) and one `<context>-contract` per service (`organization-`, `booking-`, `clinical-`, `platform-contract`) holding the events, queries and DTOs that context publishes. A service may depend on another context only through its contract, never on its classes.
+Shared code lives in libraries, not services: `platform-starter` (Axon, retry, cache, error handling, JWT verification as Spring Boot auto-configuration), `platform-archunit` (architecture rules, test scope only) and one `<context>-contract` per service (`organization-`, `booking-`, `clinical-`, `platform-contract`) holding the events, queries and DTOs that context publishes. A service may depend on another context only through its contract, never on its classes.
+
+Contexts talk through **events** (one-way) and **queries** (read). Commands only target aggregates inside their own context; the two exceptions are the capability calls `SendOTPVerificationCommand` (mail) and `UploadCsvFileCommand` (file).
 
 ### Infrastructure Components
 
 - **Axon Server** (8024): Event Store and Message Routing for CQRS/ES
-- **PostgreSQL** (5432): Primary database with pgvector extension for AI embeddings
+- **PostgreSQL** (5432): PostgreSQL 15 with the pgvector extension for AI embeddings
 - **Redis** (6379): Caching and queue management
-- **Nginx**: Reverse proxy and SSL termination (production)
+- **Nginx**: Reverse proxy, TLS termination and rate limiting (production)
 
 ---
 
@@ -48,30 +50,26 @@ Implemented **Command Query Responsibility Segregation** and **Event Sourcing** 
 - **Event Store**: Axon Server stores all domain events for complete audit trail
 - **Saga Pattern**: Orchestrates distributed transactions (e.g., `BookingProcessingSaga`)
 
-**Example Implementation** (Booking Service):
-```java
-// Command Handler in Aggregate
-@CommandHandler
-public void handle(CreateBookingCommand command) {
-    // Business validation
-    AggregateLifecycle.apply(new BookingCreatedEvent(...));
-}
+### 2. **Hexagonal Architecture**
 
-// Event Handler in Projection
-@EventHandler
-public void on(BookingCreatedEvent event) {
-    // Update read model
-    bookingViewRepository.save(new BookingView(event));
-}
-```
+Every service uses the same layout, enforced by ArchUnit tests (`*ArchitectureTest`):
 
-### 2. **Distributed Transaction Management**
+- `domain/`: aggregates, commands, events, value objects; no JPA, web or Axon gateways
+- `application/`: use-case ports (`port/in`, `port/out`), services, sagas, schedulers
+- `infrastructure/adapter/`: split by technology (JPA, Redis, REST, WebSocket, Axon handlers, external contexts, payment)
 
-Implemented **Saga Pattern** to handle complex business workflows across multiple services:
+Stored events use stable type strings (`META-INF/c46/event-types.properties`) instead of class names, so event classes can be moved or renamed safely. Authorized reads go through application read services with method security and row-level visibility rules.
 
-- **BookingProcessingSaga**: Coordinates booking creation, payment, and notification
-- Automatic compensation on failure (rollback mechanisms)
-- Event-driven communication between services
+#### Sagas
+
+| Saga | Service | Coordinates |
+|------|---------|-------------|
+| `BookingProcessingSaga` | booking | Email verification, patient and appointment creation, slot release on failure |
+| `EmailVerificationProcessingSaga` | organization | OTP email verification |
+| `ClinicWorkFlowProcessingSaga` | clinical | Invoice, examination, service queue, payment for one medical form |
+| `QueueItemProcessingSaga` | clinical | Lifecycle of one queue item |
+
+Failure paths use retries, deadlines and compensating actions.
 
 ### 3. **AI-Powered Patient Assistant**
 
@@ -94,18 +92,19 @@ Built an intelligent chatbot using **Python FastAPI** with advanced AI technolog
 
 ### 4. **API Gateway Pattern**
 
-Centralized routing and cross-cutting concerns:
-- Request routing to appropriate microservices
-- Authentication/Authorization enforcement
-- Rate limiting and load balancing
-- Centralized logging and monitoring
+Spring Cloud Gateway is the single entry point:
+- Routing under `/api/**`, including `/api/ai/**` to the AI service
+- JWT verification at the edge, with a configurable list of public paths
+- CORS configuration
+
+Rate limiting is done by Nginx in production. In production Nginx also routes the examination WebSocket (`/ws/exam-workflow`) directly to clinical-service.
 
 ### 5. **Event-Driven Architecture**
 
-All services communicate asynchronously through domain events:
-- Loose coupling between services
-- High scalability and fault tolerance
-- Event replay capability for debugging and recovery
+Services integrate through events and queries over Axon Server:
+- Loose coupling between bounded contexts
+- Data used in lists and joins is replicated from events
+- Event replay to rebuild read models
 
 ### 6. **Third-Party Integrations**
 
@@ -123,6 +122,11 @@ All services communicate asynchronously through domain events:
 - **Spring Data JPA**: Database access and ORM
 - **Spring Web**: RESTful API development
 - **Spring Actuator**: Health checks and monitoring
+- **Spring Cloud Gateway 2025.0**: API gateway
+- **JJWT**: First-party JWT issuing and verification
+- **Quartz**: Persistent scheduled jobs
+- **Flyway**: Versioned migrations where used
+- **ArchUnit**: Architecture tests
 - **Axon Framework 4.11.2**: CQRS/Event Sourcing
 - **Lombok**: Boilerplate code reduction
 - **SpringDoc OpenAPI**: API documentation (Swagger)
@@ -134,7 +138,8 @@ All services communicate asynchronously through domain events:
 - **LangGraph**: Conversation state management
 - **OpenAI API**: GPT-4 and embeddings
 - **pgvector**: Vector similarity search
-- **SQLAlchemy**: Database ORM
+- **psycopg2**: PostgreSQL driver
+- **APScheduler**: Periodic data sync
 
 ### Database & Storage
 - **PostgreSQL 15**: Primary database with pgvector extension
@@ -157,7 +162,8 @@ All services communicate asynchronously through domain events:
 - Appointment booking with real-time slot availability
 
 ### Appointment System
-- Multi-shift scheduling (Morning, Afternoon, Evening)
+- Shift-based scheduling (Morning, Afternoon)
+- Booking without an account, confirmed by email verification
 - Doctor availability management
 - Automated booking confirmation via email
 - Queue management with Redis
@@ -170,12 +176,12 @@ All services communicate asynchronously through domain events:
 
 ### Examination Workflow
 - Queue-based patient flow
-- Real-time status updates
+- Real-time status updates over WebSocket
 - Examination record management
 - Integration with payment service
 
 ### Payment Processing
-- VNPay payment gateway integration
+- VNPay payment gateway integration and cash payment
 - Payment status tracking
 - Invoice generation
 - Automated receipt emails
@@ -190,12 +196,12 @@ All services communicate asynchronously through domain events:
 
 ## 🧪 Testing
 
-The project includes comprehensive testing coverage:
+Tests use JUnit 5 and Mockito:
 
-- **Unit Tests**: Service layer and business logic validation
-- **Integration Tests**: API endpoint testing
-- **Event Handler Tests**: Event sourcing workflow verification
-- **Saga Tests**: Distributed transaction testing
+- **Aggregate and saga tests**: Axon `AggregateTestFixture` / `SagaTestFixture`
+- **Unit tests**: Services, policies, retries and schedulers
+- **Architecture tests**: ArchUnit rules on every service
+- **Event contract tests**: Serializer, event catalog and aggregate type names
 
 ---
 
@@ -205,7 +211,9 @@ The project includes comprehensive testing coverage:
 - Java 21
 - Docker & Docker Compose (v2.24 or newer)
 - Maven 3.8+
-- Node.js 18+ (for frontend, if applicable)
+- An OpenAI API key (AI service only)
+
+The frontend is not part of this repository.
 
 ### Running the Application
 
@@ -236,6 +244,7 @@ The dev override runs each service from the mounted source (`mvn spring-boot:run
 - organization 8081, booking 8086, clinical 9093, platform 8084
 - Axon Server Dashboard: http://localhost:8024
 - AI Service: http://localhost:8000
+- Static demo pages: http://localhost:9999
 
 ### Building Individual Services
 
@@ -252,7 +261,7 @@ mvn -pl booking-service -Dtest=SlotAggregateTest test
 
 On a machine with only JDK 25, add `-Dlombok.version=1.18.44 -Dmaven-compiler-plugin.version=3.13.0 -Dmaven.compiler.proc=full` to every Maven command.
 
-Every `*ApplicationTests` (`contextLoads`) needs Postgres and Axon Server and fails outside Docker; that is expected.
+Every `*ApplicationTests` (`contextLoads`) needs Postgres and Axon Server and fails outside Docker; that is expected. `FormIoHtmlRendererTest.testFileRendering` is a known failure.
 
 ### Production Deployment to AWS EC2
 
@@ -260,13 +269,13 @@ The project includes production-ready deployment configurations for AWS EC2 with
 
 **Deployment Files**:
 - `infrastructure/docker/docker-compose.yml` + `docker-compose.prod.yml`: base stack plus the production override (nginx, TLS, tuned JVM/Postgres, secrets required from the environment)
-- `infrastructure/deploy/ec2.push.sh`: Automated deployment script for pushing code to EC2
+- `infrastructure/deploy/deploy-ssl-guide.md`: SSL deployment guide
 - `infrastructure/deploy/setup-ssl.sh`: SSL certificate management with Let's Encrypt
 - `infrastructure/nginx/nginx.conf`: Nginx reverse proxy with SSL termination
 
 **Key Production Features**:
 - ✅ **SSL/TLS Encryption**: Let's Encrypt certificates with auto-renewal
-- ✅ **Nginx Reverse Proxy**: Load balancing and SSL termination
+- ✅ **Nginx Reverse Proxy**: SSL termination and rate limiting
 - ✅ **Security Headers**: HSTS, CSP, X-Frame-Options
 - ✅ **WebSocket Support**: Secure WSS connections for real-time features
 - ✅ **Health Checks**: Automated service health monitoring
@@ -274,11 +283,11 @@ The project includes production-ready deployment configurations for AWS EC2 with
 
 **Deployment Process**:
 ```bash
-# 1. Push code to EC2
-./infrastructure/deploy/ec2.push.sh --file=infrastructure/env/.env.prod --file=infrastructure/docker/docker-compose.yml --file=infrastructure/docker/docker-compose.prod.yml
+# 1. On the EC2 host: get the repository and create the env file
+git clone <repository-url> && cd BE
+cp infrastructure/env/.env.prod.example infrastructure/env/.env.prod   # then fill in the secrets
 
-# 2. SSH to EC2 and setup SSL (first time only)
-ssh -i ~/.ssh/your-key.pem ubuntu@your-ec2-ip
+# 2. Setup SSL (first time only)
 ./infrastructure/deploy/setup-ssl.sh obtain
 
 # 3. Deploy services
@@ -304,15 +313,16 @@ Each microservice maintains its own database schema:
 
 - **Command Side**: Aggregate state and domain events (Axon tables)
 - **Query Side**: Denormalized views optimized for reads
-- **Soft Delete**: Implemented using `deleted` flag and `deletedAt` timestamp
-- **Audit Fields**: `createdAt`, `updatedAt` for all entities
+- **Soft Delete**: `deletedAt` timestamp on read models (`BaseView`)
+- **Audit Fields**: `createdAt`, `updatedAt` on read models extending `BaseView`
+- **Schema Management**: Hibernate `ddl-auto=update`, plus Flyway migrations where used
 
 ---
 
 ## 🔐 Security
 
 - **JWT Authentication**: Token-based authentication issued by organization-service and verified at the gateway
-- **Role-Based Access Control (RBAC)**: Different permissions for patients, staff, and doctors
+- **Role-Based Access Control (RBAC)**: Roles `ADMIN`, `MANAGER`, `DOCTOR`, `RECEPTIONIST`, plus row-level read authorization
 - **API Gateway Security**: Centralized authentication enforcement
 - **Environment Variables**: Sensitive data stored in .env files
 - **HTTPS**: SSL/TLS encryption in production (Nginx with Let's Encrypt)
@@ -356,7 +366,6 @@ As a **Java Developer**, this project showcases my proficiency in:
 ### DevOps & Deployment
 ✅ Docker containerization  
 ✅ Docker Compose orchestration  
-✅ CI/CD pipeline setup  
 ✅ Environment configuration management  
 
 ### Integration & Communication
@@ -387,22 +396,25 @@ API documentation is available via Swagger UI for each service:
 
 ## 🔄 Future Enhancements
 
-- [ ] Complete unit and integration test coverage
-- [ ] Implement distributed tracing with Zipkin/Jaeger
-- [ ] Add Kubernetes deployment configurations
-- [ ] Implement GraphQL API layer
-- [ ] Add real-time notifications with WebSocket
-- [ ] Implement advanced analytics and reporting
+The next goal is to move from a single EC2 host to a production-grade platform on **AWS ECS Fargate**. None of the items below is implemented yet.
+
+- [ ] **Foundation**: Terraform, ECS Fargate, ALB with HTTPS, RDS, ElastiCache, EFS for Axon Server, GitHub Actions CI/CD with OIDC, CloudWatch, baseline benchmark
+- [ ] **Production hardening**: DevSecOps pipeline, WAF, GuardDuty, Security Hub, OpenTelemetry/X-Ray tracing, SLOs and runbooks
+- [ ] **Scalability**: auto scaling, removal of stateful bottlenecks, connection management, caching, load testing
+- [ ] **High availability**: Multi-AZ, database and Redis failover, Axon Server HA strategy, failure testing
+- [ ] **Release engineering**: blue/green and canary deployments, backward-compatible schema and event changes
+- [ ] **Disaster recovery**: multi-region standby with measured RTO/RPO
+- [ ] **Operations and FinOps**: multi-account setup, governance, cost control
+- [ ] **Testing**: Testcontainers-based integration tests and higher coverage
 
 ---
 
 ## 👨‍💻 Developer Information
 
-**Name**: [Your Name]  
+**Name**: HoangNgM  
 **Position**: Junior Java Developer Candidate  
-**Email**: [Your Email]  
-**LinkedIn**: [Your LinkedIn]  
-**GitHub**: [Your GitHub]
+**Email**: hoangminhng208@gmail.com  
+**GitHub**: [hoangngm2083](https://github.com/hoangngm2083)
 
 ---
 

@@ -6,7 +6,7 @@ import com.clinic.c46.booking.appointment.domain.command.ReleaseFingerprintComma
 import com.clinic.c46.booking.appointment.domain.command.ReleaseLockedSlotCommand;
 import com.clinic.c46.booking.contract.event.AppointmentCreatedEvent;
 import com.clinic.c46.booking.appointment.domain.event.AppointmentCreationFailedEvent;
-import com.clinic.c46.booking.appointment.domain.event.BookingCompletedEvent;
+import com.clinic.c46.booking.contract.event.BookingCompletedEvent;
 import com.clinic.c46.booking.appointment.domain.event.BookingRejectedEvent;
 import com.clinic.c46.booking.appointment.domain.event.FingerprintReleasedEvent;
 import com.clinic.c46.booking.appointment.domain.event.SlotLockedEvent;

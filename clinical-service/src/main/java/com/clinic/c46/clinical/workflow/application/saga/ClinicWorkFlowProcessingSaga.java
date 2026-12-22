@@ -154,8 +154,11 @@ public class ClinicWorkFlowProcessingSaga {
         }
 
         // Billing is booking's aggregate now (D4) - ask for it via event, do not command across the boundary.
+        // The form's own invoiceId travels with the request: MedicalFormView.invoiceId is what the payment queue
+        // looks the invoice up by, so booking must not mint a different one.
         eventGateway.publish(MedicalFormBillingRequestedEvent.builder()
                 .medicalFormId(this.medicalFormId)
+                .invoiceId(event.invoiceId())
                 .snapshotPrice(snapshotPrice)
                 .build());
         log.info("[ClinicWorkFlowProcessingSaga] Published MedicalFormBillingRequestedEvent for medicalFormId: {}",

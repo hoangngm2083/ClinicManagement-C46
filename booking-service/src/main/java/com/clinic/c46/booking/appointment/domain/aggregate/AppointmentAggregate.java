@@ -4,6 +4,7 @@ package com.clinic.c46.booking.appointment.domain.aggregate;
 import org.axonframework.modelling.command.AggregateRoot;
 import com.clinic.c46.booking.appointment.domain.command.CreateAppointmentCommand;
 import com.clinic.c46.booking.appointment.domain.command.DeleteAppointmentCommand;
+import com.clinic.c46.booking.appointment.domain.command.MarkAppointmentAsRemindedCommand;
 import com.clinic.c46.booking.appointment.domain.command.UpdateAppointmentStateCommand;
 import com.clinic.c46.booking.appointment.domain.enums.AppointmentState;
 import com.clinic.c46.booking.appointment.domain.event.AppointmentDeletedEvent;
@@ -26,6 +27,7 @@ public class AppointmentAggregate {
     private String patientId;
     private String slotId;
     private AppointmentState state;
+    private boolean reminded;
 
 
     @CommandHandler
@@ -72,14 +74,24 @@ public class AppointmentAggregate {
         AggregateLifecycle.markDeleted();
     }
 
+    /**
+     * Marks the appointment as reminded, at most once.
+     *
+     * <p>The guard is load-bearing: the sender retries on a lost command response, and platform dedupes the
+     * reminder email per event identifier - a second {@code AppointmentRemindedEvent} would carry a new one and
+     * slip straight through.
+     */
     @CommandHandler
-    public void handle(com.clinic.c46.booking.appointment.domain.command.MarkAppointmentAsRemindedCommand cmd) {
+    public void handle(MarkAppointmentAsRemindedCommand cmd) {
+        if (this.reminded) {
+            return;
+        }
         AggregateLifecycle.apply(new AppointmentRemindedEvent(this.appointmentId));
     }
 
     @EventSourcingHandler
     public void on(AppointmentRemindedEvent event) {
-        // No state change needed in aggregate for now, but good practice to have handler
+        this.reminded = true;
     }
 
 }

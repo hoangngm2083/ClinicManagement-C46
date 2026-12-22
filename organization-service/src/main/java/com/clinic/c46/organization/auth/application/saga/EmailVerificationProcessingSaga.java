@@ -3,6 +3,7 @@ package com.clinic.c46.organization.auth.application.saga;
 import com.clinic.c46.organization.auth.application.port.in.EmailVerificationService;
 import com.clinic.c46.organization.auth.domain.event.EmailVerificationPatientRepliedEvent;
 import com.clinic.c46.organization.auth.domain.event.EmailVerificationStartedEvent;
+import com.clinic.c46.organization.auth.domain.service.OtpGenerator;
 import com.clinic.c46.platform.contract.command.SendOTPVerificationCommand;
 import com.clinic.c46.organization.contract.event.EmailVerificationFailedEvent;
 import com.clinic.c46.organization.contract.event.EmailVerifiedEvent;
@@ -51,6 +52,9 @@ public class EmailVerificationProcessingSaga {
     @Autowired
     @JsonIgnore
     private transient EmailVerificationService phoneVerificationService;
+    @Autowired
+    @JsonIgnore
+    private transient OtpGenerator otpGenerator;
 
     private String verificationId;
     private String email;
@@ -63,16 +67,16 @@ public class EmailVerificationProcessingSaga {
     @SagaEventHandler(associationProperty = "verificationId")
     public void handle(EmailVerificationStartedEvent event) {
         this.verificationId = event.verificationId();
-        this.verificationCode = event.code();
+        // Generated here, not by the aggregate: this saga's state is deleted when it ends, the event store is not.
+        this.verificationCode = otpGenerator.generate();
         this.email = event.email();
         SagaLifecycle.associateWith("verificationId", this.verificationId);
         log.info("Starting email verification saga for: {}", email);
 
         this.deadlineId = deadlineManager.schedule(EMAIL_VERIFICATION_TIMEOUT, DEADLINE_NAME, this.verificationId);
 
+        // Never logged: the OTP rides along as a query parameter.
         String callbackUrl = phoneVerificationService.buildCallbackUrl(this.verificationId, this.verificationCode);
-
-        log.info("callbackUrl: {}", callbackUrl);
 
         commandGateway.send(SendOTPVerificationCommand.builder()
                 .verificationId(this.verificationId)
@@ -91,12 +95,12 @@ public class EmailVerificationProcessingSaga {
     public void handle(EmailVerificationPatientRepliedEvent event) {
         if (!phoneVerificationService.validateOTP(event.verificationCode(), this.verificationCode)) {
             this.stateMachine = EmailVerificationSagaStateMachine.VALIDATE_OTP_FAILED;
-            log.info("Invalid verification code for patient replied: {}", event.verificationCode());
+            log.info("Invalid verification code submitted for verification {}", this.verificationId);
             handleFailedVerification();
             return;
         }
 
-        log.info("Verification [{}] completed!", event.verificationCode());
+        log.info("Verification [{}] completed!", this.verificationId);
         destroyDeadline();
         eventGateway.publish(EmailVerifiedEvent.builder()
                 .verificationId(this.verificationId)

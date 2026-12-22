@@ -8,6 +8,7 @@ import com.clinic.c46.booking.appointment.domain.command.ReleaseFingerprintComma
 import com.clinic.c46.booking.appointment.domain.command.ReleaseLockedSlotCommand;
 import com.clinic.c46.booking.appointment.domain.event.*;
 import com.clinic.c46.booking.contract.event.AppointmentCreatedEvent;
+import com.clinic.c46.booking.contract.event.BookingCompletedEvent;
 import com.clinic.c46.booking.contract.event.EmailVerificationRequestedEvent;
 import com.clinic.c46.booking.patient.domain.command.CreatePatientCommand;
 import com.clinic.c46.booking.patient.domain.command.DeletePatientCommand;
@@ -193,8 +194,9 @@ public class BookingProcessingSaga {
                 .build());
         this.stateMachine = BookingProcessingStateMachine.COMPLETED;
 
-        // The confirmation email is triggered off AppointmentCreatedEvent by platform's own policy now
-        // (docs/refactor/03-step3-cross-bc-commands.md#3.3) - nothing to send here.
+        // BookingCompletedEvent is what platform's policy sends the confirmation email off
+        // (docs/refactor/03-step3-cross-bc-commands.md#3.3): published here, where the booking can no longer be
+        // rolled back, and not at AppointmentCreatedEvent, which compensation may still undo.
     }
 
     /**

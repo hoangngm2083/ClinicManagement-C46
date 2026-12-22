@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * The "platform-notification" group (docs/refactor/03-step3-cross-bc-commands.md#3.3) is new, but the events it
- * consumes (AppointmentCreatedEvent, AppointmentRemindedEvent, InvoicePaidEvent, ExaminationCompletedEvent) are
+ * consumes (BookingCompletedEvent, AppointmentRemindedEvent, InvoicePaidEvent, ExaminationCompletedEvent) are
  * not: they already have real history in the store. An ordinary tail token would replay that whole history on
  * first deploy and resend every notification ever due. Pinning the initial token to head means this group only
  * ever sees events published after it starts.

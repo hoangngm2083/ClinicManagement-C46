@@ -54,13 +54,31 @@ class InvoiceAggregateTest {
                 .paymentMethod("VNPAY").amount(AMOUNT).build();
     }
 
+    private static IssueInvoiceCommand issue() {
+        return IssueInvoiceCommand.builder()
+                .invoiceId(INVOICE_ID).medicalFormId(MEDICAL_FORM_ID).snapshotPrice(AMOUNT).build();
+    }
+
     @Test
     @DisplayName("Create invoice -> InvoiceCreatedEvent, status PENDING_PAYMENT")
     void createsInvoice() {
         fixture.givenNoPriorActivity()
-                .when(IssueInvoiceCommand.builder()
-                        .invoiceId(INVOICE_ID).medicalFormId(MEDICAL_FORM_ID).snapshotPrice(AMOUNT).build())
+                .when(issue())
                 .expectEvents(created());
+    }
+
+    /**
+     * The triggering event can be redelivered, so the duplicate has to succeed here and emit nothing. Leaving it
+     * to the event store to reject the second append does not work: by the time the policy sees the failure it is
+     * a {@code CommandExecutionException} and says nothing about why.
+     */
+    @Test
+    @DisplayName("Issuing an invoice that already exists succeeds and emits nothing, instead of billing twice")
+    void issuingAnExistingInvoiceIsANoOp() {
+        fixture.given(created())
+                .when(issue())
+                .expectSuccessfulHandlerExecution()
+                .expectNoEvents();
     }
 
     // --- C3: khoa thanh toan dong thoi ---------------------------------------

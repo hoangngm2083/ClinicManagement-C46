@@ -1,8 +1,10 @@
 package com.clinic.c46.booking.appointment.domain.aggregate;
 
 import com.clinic.c46.booking.appointment.domain.command.DeleteAppointmentCommand;
+import com.clinic.c46.booking.appointment.domain.command.MarkAppointmentAsRemindedCommand;
 import com.clinic.c46.booking.appointment.domain.command.UpdateAppointmentStateCommand;
 import com.clinic.c46.booking.contract.event.AppointmentCreatedEvent;
+import com.clinic.c46.booking.contract.event.AppointmentRemindedEvent;
 import com.clinic.c46.booking.appointment.domain.event.AppointmentDeletedEvent;
 import org.axonframework.test.aggregate.AggregateTestFixture;
 import org.axonframework.test.aggregate.FixtureConfiguration;
@@ -41,5 +43,26 @@ class AppointmentAggregateDeleteTest {
         fixture.given(created(), new AppointmentDeletedEvent(ID))
                 .when(UpdateAppointmentStateCommand.builder().appointmentId(ID).newState("COMPLETED").build())
                 .expectException(Exception.class);
+    }
+
+    @Test
+    @DisplayName("Marking an appointment reminded emits AppointmentRemindedEvent")
+    void markingRemindedEmitsTheEvent() {
+        fixture.given(created())
+                .when(MarkAppointmentAsRemindedCommand.builder().appointmentId(ID).build())
+                .expectEvents(new AppointmentRemindedEvent(ID));
+    }
+
+    /**
+     * The sender retries when a command response is lost, and platform dedupes the email per event identifier - a
+     * second event would carry a new one, so the guard has to be here.
+     */
+    @Test
+    @DisplayName("Marking an already reminded appointment emits nothing, so the reminder is not emailed twice")
+    void markingRemindedTwiceEmitsOneEvent() {
+        fixture.given(created(), new AppointmentRemindedEvent(ID))
+                .when(MarkAppointmentAsRemindedCommand.builder().appointmentId(ID).build())
+                .expectSuccessfulHandlerExecution()
+                .expectNoEvents();
     }
 }

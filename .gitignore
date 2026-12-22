@@ -39,11 +39,13 @@ log/
 
 # IDE
 .vscode/
+.cursor/
 .idea/
 *.swp
 *.swo
 *~
 .DS_Store
+graphify-out/
 
 # Build artifacts
 target/

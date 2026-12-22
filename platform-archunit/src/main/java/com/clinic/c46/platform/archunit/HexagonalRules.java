@@ -42,6 +42,14 @@ public final class HexagonalRules {
     private static final String AUTOWIRED = "org.springframework.beans.factory.annotation.Autowired";
     private static final String SPRING_DATA_REPOSITORY = "org.springframework.data.repository.Repository";
 
+    /**
+     * The two capability calls that stay commands across a context boundary (docs/refactor/03-step3-cross-bc-
+     * commands.md#0): an OTP must never reach the event store the way a published event would, and a file upload
+     * needs a synchronous answer. R13 and R14 both let them through.
+     */
+    private static final DescribedPredicate<JavaClass> DOCUMENTED_COMMAND_EXCEPTION =
+            nameMatching(".*\\.(SendOTPVerificationCommand|UploadCsvFileCommand)").forSubtype();
+
     private HexagonalRules() {}
 
     /** R1: dependencies point inward, domain knows neither of the other two layers. */
@@ -207,8 +215,7 @@ public final class HexagonalRules {
     public static final ArchRule CONTRACTS_HAVE_NO_COMMANDS = classes()
             .that().haveSimpleNameEndingWith("Command")
             .and().resideInAPackage(ROOT + "..")
-            .and(DescribedPredicate.not(nameMatching(
-                    ".*\\.(SendOTPVerificationCommand|UploadCsvFileCommand)")))
+            .and(DescribedPredicate.not(DOCUMENTED_COMMAND_EXCEPTION))
             .should().resideOutsideOfPackage("..contract..")
             .allowEmptyShould(true)
             .as("R13 contractsHaveNoCommands: a *Command class (other than the two documented exceptions) must not "
@@ -218,13 +225,18 @@ public final class HexagonalRules {
      * R14: a policy reacts to another context's event, but a command it sends must target its own context's
      * aggregate - a command to someone else's aggregate is exactly the cross-BC command bước 3 removed
      * (docs/refactor/03-step3-cross-bc-commands.md#3.5).
+     *
+     * <p>Matched by name as well as by package: platform's notification policies have to live in the adapter
+     * layer because they render templates, and a rule that only looked at {@code ..application.policy..} would
+     * silently cover nothing there.
      */
     public static final ArchRule POLICIES_ONLY_COMMAND_THEIR_OWN_CONTEXT = classes()
             .that().resideInAPackage("..application.policy..")
+            .or().haveSimpleNameEndingWith("Policy")
             .should(onlyDependOnOwnContextCommands())
             .allowEmptyShould(true)
-            .as("R14 policiesOnlyCommandTheirOwnContext: ..application.policy.. may only depend on *Command "
-                    + "classes from its own context");
+            .as("R14 policiesOnlyCommandTheirOwnContext: a policy - in ..application.policy.. or named *Policy - "
+                    + "may only depend on *Command classes from its own context");
 
     private static DescribedPredicate<JavaClass> haveMethodAnnotatedWithAnyOf(String... annotations) {
         return new DescribedPredicate<>("have a method annotated with " + String.join(" or ", annotations)) {
@@ -285,7 +297,8 @@ public final class HexagonalRules {
                 String ownContext = contextOf(origin.getName());
                 for (Dependency dependency : origin.getDirectDependenciesFromSelf()) {
                     JavaClass target = dependency.getTargetClass();
-                    if (!target.getSimpleName().endsWith("Command")) {
+                    if (!target.getSimpleName().endsWith("Command")
+                            || DOCUMENTED_COMMAND_EXCEPTION.test(target)) {
                         continue;
                     }
                     String targetContext = contextOf(target.getName());

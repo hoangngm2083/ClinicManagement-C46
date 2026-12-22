@@ -1,4 +1,4 @@
-package com.clinic.c46.clinical.workflow.infrastructure.adapter.external.booking;
+package com.clinic.c46.clinical.infrastructure.adapter.external.booking;
 
 import com.clinic.c46.booking.contract.query.ExistsPatientByIdQuery;
 import com.clinic.c46.clinical.workflow.application.port.out.PatientDirectory;
