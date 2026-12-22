@@ -22,6 +22,7 @@ public class AppointmentView extends BaseView {
     private int shift;
     private LocalDate date;
     private String patientName;
+    private String patientEmail;
     private String patientId;
     private String state;
     private boolean isReminded;

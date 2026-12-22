@@ -1,5 +1,6 @@
 package com.clinic.c46.booking.appointment.application.saga;
 
+import com.clinic.c46.booking.appointment.application.port.in.PendingPatients;
 import com.clinic.c46.booking.appointment.application.saga.BookingProcessing.BookingProcessingSaga;
 import com.clinic.c46.booking.appointment.domain.command.CreateAppointmentCommand;
 import com.clinic.c46.booking.appointment.domain.command.ReleaseFingerprintCommand;
@@ -11,12 +12,8 @@ import com.clinic.c46.booking.appointment.domain.event.BookingRejectedEvent;
 import com.clinic.c46.booking.appointment.domain.event.FingerprintReleasedEvent;
 import com.clinic.c46.booking.appointment.domain.event.SlotLockedEvent;
 import com.clinic.c46.booking.contract.event.EmailVerificationRequestedEvent;
-import com.clinic.c46.booking.patient.domain.command.CreatePatientCommand;
-import com.clinic.c46.booking.patient.domain.command.DeletePatientCommand;
-import com.clinic.c46.booking.contract.event.PatientCreationFailedEvent;
 import com.clinic.c46.organization.contract.event.EmailVerificationFailedEvent;
 import com.clinic.c46.organization.contract.event.EmailVerifiedEvent;
-import com.clinic.c46.booking.contract.event.PatientCreatedEvent;
 import org.axonframework.eventhandling.PropagatingErrorHandler;
 import org.axonframework.test.matchers.Matchers;
 import org.axonframework.test.saga.SagaTestFixture;
@@ -24,6 +21,11 @@ import org.hamcrest.Matcher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -51,6 +53,7 @@ class BookingProcessingSagaTest {
     private static final Duration PAST_TIMEOUT = Duration.ofMinutes(11);
 
     private SagaTestFixture<BookingProcessingSaga> fixture;
+    private PendingPatients pendingPatients;
 
     @BeforeEach
     void setUp() {
@@ -61,6 +64,10 @@ class BookingProcessingSagaTest {
         Deque<String> ids = new ArrayDeque<>(
                 java.util.List.of(VERIFICATION_ID, PATIENT_ID, APPOINTMENT_ID));
         fixture.registerResource((IdGenerator) () -> ids.isEmpty() ? "extra-id" : ids.poll());
+
+        pendingPatients = mock(PendingPatients.class);
+        when(pendingPatients.resolve(any(), any(), any(), any())).thenReturn(PATIENT_ID);
+        fixture.registerResource(pendingPatients);
 
         // Saga publish BookingCompleted/BookingRejected qua EventGateway.
         fixture.registerResource(org.axonframework.eventhandling.gateway.DefaultEventGateway.builder()
@@ -78,9 +85,16 @@ class BookingProcessingSagaTest {
         return EmailVerifiedEvent.builder().verificationId(VERIFICATION_ID).email(EMAIL).build();
     }
 
-    private static PatientCreatedEvent patientCreated() {
-        return PatientCreatedEvent.builder()
-                .patientId(PATIENT_ID).name("Nguyen Van A").phone("0900000000").email(EMAIL).build();
+    private static CreateAppointmentCommand createAppointment() {
+        return CreateAppointmentCommand.builder()
+                .appointmentId(APPOINTMENT_ID).patientId(PATIENT_ID).slotId(SLOT_ID)
+                .patientName("Nguyen Van A").patientEmail(EMAIL).build();
+    }
+
+    private static AppointmentCreatedEvent appointmentCreated() {
+        return AppointmentCreatedEvent.builder()
+                .appointmentId(APPOINTMENT_ID).patientId(PATIENT_ID).slotId(SLOT_ID)
+                .state("CREATED").build();
     }
 
     private static ReleaseLockedSlotCommand releaseSlot() {
@@ -107,22 +121,11 @@ class BookingProcessingSagaTest {
     }
 
     @Test
-    @DisplayName("Email verified -> create the patient")
-    void createsPatientAfterVerification() {
+    @DisplayName("Email verified -> create the appointment for the resolved patient")
+    void createsAppointmentAfterVerification() {
         fixture.givenAPublished(slotLocked())
                 .whenPublishingA(emailVerified())
-                .expectDispatchedCommands(CreatePatientCommand.builder()
-                        .patientId(PATIENT_ID).name("Nguyen Van A").phone("0900000000").email(EMAIL).build());
-    }
-
-    @Test
-    @DisplayName("Patient created -> create the appointment")
-    void createsAppointmentAfterPatient() {
-        fixture.givenAPublished(slotLocked())
-                .andThenAPublished(emailVerified())
-                .whenPublishingA(patientCreated())
-                .expectDispatchedCommands(CreateAppointmentCommand.builder()
-                        .appointmentId(APPOINTMENT_ID).patientId(PATIENT_ID).slotId(SLOT_ID).build());
+                .expectDispatchedCommands(createAppointment());
     }
 
     @Test
@@ -130,28 +133,23 @@ class BookingProcessingSagaTest {
     void releasesFingerprintAfterAppointment() {
         fixture.givenAPublished(slotLocked())
                 .andThenAPublished(emailVerified())
-                .andThenAPublished(patientCreated())
-                .whenPublishingA(AppointmentCreatedEvent.builder()
-                        .appointmentId(APPOINTMENT_ID).patientId(PATIENT_ID).slotId(SLOT_ID)
-                        .state("CREATED").build())
+                .whenPublishingA(appointmentCreated())
                 .expectDispatchedCommands(ReleaseFingerprintCommand.builder()
                         .slotId(SLOT_ID).fingerprint(FINGERPRINT).build());
     }
 
     @Test
-    @DisplayName("Fingerprint released -> saga ends and publishes BookingCompletedEvent")
+    @DisplayName("Fingerprint released -> saga ends and publishes BookingCompletedEvent with the patient details")
     void completesAndSendsConfirmationEmail() {
         fixture.givenAPublished(slotLocked())
                 .andThenAPublished(emailVerified())
-                .andThenAPublished(patientCreated())
-                .andThenAPublished(AppointmentCreatedEvent.builder()
-                        .appointmentId(APPOINTMENT_ID).patientId(PATIENT_ID).slotId(SLOT_ID)
-                        .state("CREATED").build())
+                .andThenAPublished(appointmentCreated())
                 .whenPublishingA(FingerprintReleasedEvent.builder()
                         .slotId(SLOT_ID).fingerprint(FINGERPRINT).build())
                 .expectActiveSagas(0)
                 .expectPublishedEvents(BookingCompletedEvent.builder()
-                        .bookingId(BOOKING_ID).appointmentId(APPOINTMENT_ID).patientId(PATIENT_ID).build());
+                        .bookingId(BOOKING_ID).appointmentId(APPOINTMENT_ID).patientId(PATIENT_ID)
+                        .name("Nguyen Van A").phone("0900000000").email(EMAIL).build());
     }
 
     // --- H8: a timeout must ALWAYS roll back ---------------------------------
@@ -167,68 +165,24 @@ class BookingProcessingSagaTest {
     }
 
     @Test
-    @DisplayName("H8: timeout while awaiting patient creation ROLLS BACK, must not retry")
-    void timeoutWhilePendingCreatePatientRollsBack() {
+    @DisplayName("H8: timeout after the appointment was requested releases the seat and the held patient id")
+    void timeoutAfterResolvingRollsBack() {
         fixture.givenAPublished(slotLocked())
                 .andThenAPublished(emailVerified())
                 .whenTimeElapses(PAST_TIMEOUT)
                 .expectDispatchedCommands(releaseSlot())
                 .expectPublishedEventsMatching(publishedRejection())
                 .expectActiveSagas(0);
-    }
-
-    @Test
-    @DisplayName("H8: timeout after the patient exists must compensate by DELETING that patient")
-    void timeoutAfterPatientCreatedCompensatesThePatient() {
-        fixture.givenAPublished(slotLocked())
-                .andThenAPublished(emailVerified())
-                .andThenAPublished(patientCreated())
-                .whenTimeElapses(PAST_TIMEOUT)
-                .expectDispatchedCommands(
-                        releaseSlot(),
-                        DeletePatientCommand.builder().patientId(PATIENT_ID).build())
-                .expectActiveSagas(0);
-    }
-
-    @Test
-    @DisplayName("H8: no patient created -> DeletePatientCommand must NOT be sent")
-    void doesNotDeleteAPatientThatWasNeverCreated() {
-        fixture.givenAPublished(slotLocked())
-                .andThenAPublished(emailVerified())
-                .whenTimeElapses(PAST_TIMEOUT)
-                .expectDispatchedCommands(releaseSlot())
-                .expectActiveSagas(0);
+        verify(pendingPatients).discard(BOOKING_ID);
     }
 
     // --- H8: retries must keep the safety net ---------------------------------
-
-    @Test
-    @DisplayName("H8: patient creation failure retries AND re-arms the overall deadline")
-    void retryKeepsAnOverallDeadlineArmed() {
-        fixture.givenAPublished(slotLocked())
-                .andThenAPublished(emailVerified())
-                .whenPublishingA(PatientCreationFailedEvent.builder().patientId(PATIENT_ID).build())
-                .expectActiveSagas(1)
-                .expectScheduledDeadlineWithName(TIMEOUT, "booking-deadline");
-    }
-
-    @Test
-    @DisplayName("H8: timing out while retrying still rolls back (the saga never hangs forever)")
-    void timeoutStillFiresWhileRetrying() {
-        fixture.givenAPublished(slotLocked())
-                .andThenAPublished(emailVerified())
-                .andThenAPublished(PatientCreationFailedEvent.builder().patientId(PATIENT_ID).build())
-                .whenTimeElapses(PAST_TIMEOUT)
-                .expectPublishedEventsMatching(publishedRejection())
-                .expectActiveSagas(0);
-    }
 
     @Test
     @DisplayName("H8: appointment creation failure retries and keeps the overall deadline armed")
     void appointmentRetryKeepsDeadlineArmed() {
         fixture.givenAPublished(slotLocked())
                 .andThenAPublished(emailVerified())
-                .andThenAPublished(patientCreated())
                 .whenPublishingA(AppointmentCreationFailedEvent.builder()
                         .appointmentId(APPOINTMENT_ID).reason("db loi").build())
                 .expectActiveSagas(1)

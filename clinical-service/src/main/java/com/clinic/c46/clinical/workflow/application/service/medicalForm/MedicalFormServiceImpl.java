@@ -2,7 +2,7 @@ package com.clinic.c46.clinical.workflow.application.service.medicalForm;
 
 import com.clinic.c46.clinical.workflow.application.port.in.MedicalFormService;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
-import com.clinic.c46.clinical.examination.application.port.in.PatientLookup;
+import com.clinic.c46.clinical.patient.application.port.in.PatientReadService;
 import com.clinic.c46.clinical.workflow.domain.query.ExistsAllPackageByIdsQuery;
 import com.clinic.c46.clinical.workflow.application.service.medicalForm.dto.CreateMedicalFormDto;
 import com.clinic.c46.clinical.workflow.domain.command.CreateMedicalFormCommand;
@@ -27,7 +27,7 @@ public class MedicalFormServiceImpl implements MedicalFormService {
     private final CommandGateway commandGateway;
     private final QueryGateway queryGateway;
     private final CallerContext callerContext;
-    private final PatientLookup patientLookup;
+    private final PatientReadService patients;
 
 
     @Override
@@ -66,7 +66,7 @@ public class MedicalFormServiceImpl implements MedicalFormService {
 
 
     private boolean existsPatientById(String patientId) {
-        return patientLookup.exists(patientId);
+        return patients.isActive(patientId);
     }
 
     private boolean existsAllPackageByIds(Set<String> medicalPackageIds) {

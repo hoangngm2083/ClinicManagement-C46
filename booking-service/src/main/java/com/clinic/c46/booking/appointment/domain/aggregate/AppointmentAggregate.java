@@ -2,12 +2,14 @@ package com.clinic.c46.booking.appointment.domain.aggregate;
 
 
 import org.axonframework.modelling.command.AggregateRoot;
+import com.clinic.c46.booking.appointment.domain.command.AssignAppointmentPatientCommand;
 import com.clinic.c46.booking.appointment.domain.command.CreateAppointmentCommand;
 import com.clinic.c46.booking.appointment.domain.command.DeleteAppointmentCommand;
 import com.clinic.c46.booking.appointment.domain.command.MarkAppointmentAsRemindedCommand;
 import com.clinic.c46.booking.appointment.domain.command.UpdateAppointmentStateCommand;
 import com.clinic.c46.booking.appointment.domain.enums.AppointmentState;
 import com.clinic.c46.booking.appointment.domain.event.AppointmentDeletedEvent;
+import com.clinic.c46.booking.appointment.domain.event.AppointmentPatientChangedEvent;
 import com.clinic.c46.booking.appointment.domain.event.AppointmentStateUpdatedEvent;
 import com.clinic.c46.booking.contract.event.AppointmentCreatedEvent;
 import com.clinic.c46.booking.contract.event.AppointmentRemindedEvent;
@@ -37,6 +39,8 @@ public class AppointmentAggregate {
                 .patientId(cmd.patientId())
                 .slotId(cmd.slotId())
                 .state(AppointmentState.CREATED.name())
+                .patientName(cmd.patientName())
+                .patientEmail(cmd.patientEmail())
                 .build();
 
         AggregateLifecycle.apply(appointmentCreatedEvent);
@@ -62,6 +66,19 @@ public class AppointmentAggregate {
     @EventSourcingHandler
     public void on(AppointmentStateUpdatedEvent event) {
         this.state = AppointmentState.valueOf(event.newState());
+    }
+
+    @CommandHandler
+    public void handle(AssignAppointmentPatientCommand cmd) {
+        if (cmd.patientId().equals(this.patientId)) {
+            return;
+        }
+        AggregateLifecycle.apply(new AppointmentPatientChangedEvent(this.appointmentId, cmd.patientId()));
+    }
+
+    @EventSourcingHandler
+    public void on(AppointmentPatientChangedEvent event) {
+        this.patientId = event.patientId();
     }
 
     @CommandHandler

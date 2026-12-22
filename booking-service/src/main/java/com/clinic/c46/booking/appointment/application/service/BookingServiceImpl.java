@@ -8,7 +8,8 @@ import com.clinic.c46.booking.appointment.domain.command.LockSlotCommand;
 import com.clinic.c46.booking.appointment.domain.command.UpdateAppointmentStateCommand;
 import com.clinic.c46.booking.appointment.domain.query.ExistsBySlotIdQuery;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
-import com.clinic.c46.booking.patient.application.port.in.PatientReadService;
+import com.clinic.c46.booking.appointment.application.port.out.PatientDirectory;
+import com.clinic.c46.clinical.contract.dto.PatientDto;
 import lombok.RequiredArgsConstructor;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.axonframework.messaging.responsetypes.ResponseTypes;
@@ -26,7 +27,7 @@ public class BookingServiceImpl implements BookingService {
 
     private final QueryGateway queryGateway;
     private final AppointmentViewRepository appointmentViewRepository;
-    private final PatientReadService patientReadService;
+    private final PatientDirectory patientDirectory;
 
 
     @Override
@@ -38,12 +39,9 @@ public class BookingServiceImpl implements BookingService {
     public CompletableFuture<String> createAppointment(String patientId, String slotId) {
         String appointmentId = UUID.randomUUID().toString();
 
-        CompletableFuture<Void> patientCheck = CompletableFuture.completedFuture(patientReadService.exists(patientId))
-                .thenAccept((isExists) -> {
-                    if (isExists.equals(Boolean.FALSE)) {
-                        throw new ResourceNotFoundException("Bệnh nhân");
-                    }
-                });
+        PatientDto patient = patientDirectory.findById(patientId)
+                .filter(PatientDto::active)
+                .orElseThrow(() -> new ResourceNotFoundException("Bệnh nhân"));
 
         CompletableFuture<Void> slotCheck = queryGateway.query(new ExistsBySlotIdQuery(slotId),
                         ResponseTypes.instanceOf(Boolean.class))
@@ -53,11 +51,12 @@ public class BookingServiceImpl implements BookingService {
                     }
                 });
 
-        return patientCheck.thenCombine(slotCheck, (a, b) -> null)
-                .thenCompose(v -> commandGateway.send(CreateAppointmentCommand.builder()
+        return slotCheck.thenCompose(v -> commandGateway.send(CreateAppointmentCommand.builder()
                         .appointmentId(appointmentId)
                         .patientId(patientId)
                         .slotId(slotId)
+                        .patientName(patient.name())
+                        .patientEmail(patient.email())
                         .build()))
                 .thenApply(r -> appointmentId);
     }

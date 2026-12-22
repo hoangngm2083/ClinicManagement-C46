@@ -10,5 +10,6 @@ import lombok.Builder;
  * back after it, which would leave the patient holding a confirmation for an appointment that no longer exists.
  */
 @Builder
-public record BookingCompletedEvent(String bookingId, String appointmentId, String patientId) {
+public record BookingCompletedEvent(String bookingId, String appointmentId, String patientId, String name, String phone,
+                                    String email) {
 }

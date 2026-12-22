@@ -3,8 +3,8 @@ package com.clinic.c46.booking.billing.infrastructure.adapter.axon.query;
 import com.clinic.c46.booking.contract.dto.InvoiceDetailsDto;
 import com.clinic.c46.booking.contract.dto.MedicalPackageRepDto;
 import com.clinic.c46.booking.contract.query.GetInvoiceDetailsByIdQuery;
-import com.clinic.c46.booking.patient.application.dto.PatientInfo;
-import com.clinic.c46.booking.patient.application.port.in.PatientReadService;
+import com.clinic.c46.booking.billing.application.port.out.PatientContactLookup;
+import com.clinic.c46.clinical.contract.dto.PatientDto;
 import com.clinic.c46.booking.billing.infrastructure.adapter.persistence.jpa.projection.InvoiceProjection;
 import com.clinic.c46.booking.billing.infrastructure.adapter.persistence.jpa.projection.MedicalPackageRep;
 import com.clinic.c46.booking.billing.application.port.out.InvoiceRepository;
@@ -24,7 +24,7 @@ import java.util.stream.Collectors;
 public class InvoiceDetailsQueryHandler {
 
         private final InvoiceRepository invoiceRepository;
-        private final PatientReadService patientReadService;
+        private final PatientContactLookup patientContacts;
 
         @QueryHandler
         public CompletableFuture<Optional<InvoiceDetailsDto>> handle(GetInvoiceDetailsByIdQuery query) {
@@ -44,32 +44,30 @@ public class InvoiceDetailsQueryHandler {
                                 "[InvoiceDetailsQueryHandler.handle] Invoice found: id={}, patientId={}, status={}, totalAmount={}",
                                 invoice.getId(), invoice.getPatientId(), invoice.getStatus(), invoice.getTotalAmount());
 
-                PatientInfo patient = patientReadService.findById(invoice.getPatientId())
-                                .orElse(null);
-                if (patient == null) {
-                        log.warn("[InvoiceDetailsQueryHandler.handle] Patient not found: patientId={}, invoice={}",
-                                        invoice.getPatientId(), invoice.getId());
-                }
-
                 // Convert MedicalPackageRep to MedicalPackageRepDto
                 Set<MedicalPackageRepDto> medicalPackageDtos = invoice.getMedicalPackages().stream()
                                 .map(this::toMedicalPackageRepDto)
                                 .collect(Collectors.toSet());
 
-                InvoiceDetailsDto invoiceDetails = InvoiceDetailsDto.builder()
+                InvoiceDetailsDto.InvoiceDetailsDtoBuilder details = InvoiceDetailsDto.builder()
                                 .invoiceId(invoice.getId())
                                 .patientId(invoice.getPatientId())
-                                .patientName(patient != null ? patient.name() : null)
-                                .patientEmail(patient != null ? patient.email() : null)
-                                .patientPhone(patient != null ? patient.phone() : null)
                                 .medicalPackages(medicalPackageDtos)
                                 .totalAmount(invoice.getTotalAmount())
-                                .status(invoice.getStatus().toString())
-                                .build();
+                                .status(invoice.getStatus().toString());
 
-                log.info("[InvoiceDetailsQueryHandler.handle] SUCCESS: Returning invoice details for invoiceId={}",
-                                query.invoiceId());
-                return CompletableFuture.completedFuture(Optional.of(invoiceDetails));
+                // Not awaited: this thread answers other queries while clinical is asked.
+                return patientContacts.findContact(invoice.getPatientId())
+                                .exceptionally(ex -> {
+                                        log.warn("[InvoiceDetailsQueryHandler.handle] No patient contact: patientId={}",
+                                                        invoice.getPatientId(), ex);
+                                        return Optional.empty();
+                                })
+                                .thenApply(patient -> Optional.of(details
+                                                .patientName(patient.map(PatientDto::name).orElse(null))
+                                                .patientEmail(patient.map(PatientDto::email).orElse(null))
+                                                .patientPhone(patient.map(PatientDto::phone).orElse(null))
+                                                .build()));
         }
 
         private MedicalPackageRepDto toMedicalPackageRepDto(MedicalPackageRep rep) {

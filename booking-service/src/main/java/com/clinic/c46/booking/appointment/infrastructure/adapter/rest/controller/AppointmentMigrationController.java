@@ -3,8 +3,8 @@ package com.clinic.c46.booking.appointment.infrastructure.adapter.rest.controlle
 import com.clinic.c46.booking.appointment.application.port.out.SlotViewRepository;
 import com.clinic.c46.booking.appointment.domain.command.CreateAppointmentCommand;
 import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.SlotView;
-import com.clinic.c46.booking.patient.application.dto.PatientInfo;
-import com.clinic.c46.booking.patient.application.port.in.PatientReadService;
+import com.clinic.c46.booking.appointment.application.port.out.PatientDirectory;
+import com.clinic.c46.clinical.contract.dto.PatientDto;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.axonframework.commandhandling.gateway.CommandGateway;
@@ -31,7 +31,7 @@ import java.util.UUID;
 public class AppointmentMigrationController {
 
     private final CommandGateway commandGateway;
-    private final PatientReadService patientReadService;
+    private final PatientDirectory patientDirectory;
     private final SlotViewRepository slotViewRepository;
 
     @PostMapping("/seed")
@@ -39,14 +39,11 @@ public class AppointmentMigrationController {
         log.info("Starting appointment seeding process");
 
         try {
-            // Step 1: Get patient IDs
-            List<String> patientIds = patientReadService.findAllActive()
-                    .stream()
-                    .map(PatientInfo::patientId)
-                    .toList();
-            log.info("Retrieved {} patients", patientIds.size());
+            // Step 1: Get patients
+            List<PatientDto> patients = patientDirectory.findAllActive();
+            log.info("Retrieved {} patients", patients.size());
 
-            if (patientIds.isEmpty()) {
+            if (patients.isEmpty()) {
                 return ResponseEntity.badRequest()
                         .body(Map.of("status", "error", "message", "No patients found"));
             }
@@ -64,14 +61,19 @@ public class AppointmentMigrationController {
             List<String> createdAppointments = new ArrayList<>();
             List<String> failedAppointments = new ArrayList<>();
 
-            for (int i = 0; i < Math.min(availableSlots.size(), patientIds.size()); i++) {
+            for (int i = 0; i < Math.min(availableSlots.size(), patients.size()); i++) {
                 try {
                     String appointmentId = UUID.randomUUID()
                             .toString();
 
                     CreateAppointmentCommand command = CreateAppointmentCommand.builder()
                             .appointmentId(appointmentId)
-                            .patientId(patientIds.get(i))
+                            .patientId(patients.get(i)
+                                    .patientId())
+                            .patientName(patients.get(i)
+                                    .name())
+                            .patientEmail(patients.get(i)
+                                    .email())
                             .slotId(availableSlots.get(i)
                                     .getSlotId())
                             .build();
@@ -88,7 +90,7 @@ public class AppointmentMigrationController {
 
 
             return ResponseEntity.ok(
-                    Map.of("status", "success", "patientsRetrieved", patientIds.size(), "slotsAvailable",
+                    Map.of("status", "success", "patientsRetrieved", patients.size(), "slotsAvailable",
                             availableSlots.size(), "appointmentsCreated", createdAppointments.size(),
                             "appointmentsFailed", failedAppointments.size(), "createdAppointments", createdAppointments,
                             "failedAppointments", failedAppointments));

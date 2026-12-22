@@ -13,7 +13,7 @@ import org.springframework.core.type.filter.AnnotationTypeFilter;
 
 class AggregateTypeTest {
 
-    private static final Set<String> PINNED_TYPES = Set.of("ExaminationAggregate", "MedicalFormAggregate", "QueueItemAggregate");
+    private static final Set<String> PINNED_TYPES = Set.of("ExaminationAggregate", "MedicalFormAggregate", "QueueItemAggregate", "PatientAggregate");
 
     @Test
     @DisplayName("Aggregate types stored with events stay pinned and every aggregate declares its type explicitly")

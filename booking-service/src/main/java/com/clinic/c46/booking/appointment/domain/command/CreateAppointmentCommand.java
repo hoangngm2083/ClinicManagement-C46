@@ -6,5 +6,5 @@ import org.axonframework.modelling.command.TargetAggregateIdentifier;
 
 @Builder
 public record CreateAppointmentCommand(@TargetAggregateIdentifier String appointmentId, String patientId,
-                                       String slotId) {
+                                       String slotId, String patientName, String patientEmail) {
 }

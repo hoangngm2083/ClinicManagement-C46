@@ -3,6 +3,7 @@ package com.clinic.c46.booking.appointment.application.saga.BookingProcessing;
 
 import org.axonframework.config.ProcessingGroup;
 import com.clinic.c46.booking.appointment.application.saga.IdGenerator;
+import com.clinic.c46.booking.appointment.application.port.in.PendingPatients;
 import com.clinic.c46.booking.appointment.domain.command.CreateAppointmentCommand;
 import com.clinic.c46.booking.appointment.domain.command.ReleaseFingerprintCommand;
 import com.clinic.c46.booking.appointment.domain.command.ReleaseLockedSlotCommand;
@@ -10,12 +11,8 @@ import com.clinic.c46.booking.appointment.domain.event.*;
 import com.clinic.c46.booking.contract.event.AppointmentCreatedEvent;
 import com.clinic.c46.booking.contract.event.BookingCompletedEvent;
 import com.clinic.c46.booking.contract.event.EmailVerificationRequestedEvent;
-import com.clinic.c46.booking.patient.domain.command.CreatePatientCommand;
-import com.clinic.c46.booking.patient.domain.command.DeletePatientCommand;
-import com.clinic.c46.booking.contract.event.PatientCreationFailedEvent;
 import com.clinic.c46.organization.contract.event.EmailVerificationFailedEvent;
 import com.clinic.c46.organization.contract.event.EmailVerifiedEvent;
-import com.clinic.c46.booking.contract.event.PatientCreatedEvent;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.Getter;
@@ -36,7 +33,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.time.Duration;
 
 /**
- * Booking flow: lock slot -> verify email -> create patient -> create appointment.
+ * Booking flow: lock slot -> verify email -> resolve patient id -> create appointment.
  *
  * <p>Two distinct failure paths: {@link #onBookingDeadline(String)} (timeout) ALWAYS rolls back,
  * only {@link #onStepFailed} may retry. Every retry must {@link #rearmOverallDeadline()},
@@ -52,7 +49,6 @@ import java.time.Duration;
 public class BookingProcessingSaga {
     private static final String DEADLINE_NAME = "booking-deadline";
     private static final int MAX_RETRY = 3;
-    private static final String RETRY_CREATE_PATIENT = "retry-create-patient";
     private static final String RETRY_CREATE_APPOINTMENT = "retry-create-appointment";
     private static final Duration BOOKING_TIMEOUT = Duration.ofMinutes(10);
     private static final long SCHEDULE_RETRY_MILLIS = 500L;
@@ -69,8 +65,10 @@ public class BookingProcessingSaga {
     @Autowired
     @JsonIgnore
     private transient IdGenerator idGenerator;
+    @Autowired
+    @JsonIgnore
+    private transient PendingPatients pendingPatients;
 
-    private int retryCountPatient = 0;
     private int retryCountAppointment = 0;
 
     private BookingProcessingStateMachine stateMachine;
@@ -86,8 +84,6 @@ public class BookingProcessingSaga {
     private String patientId;
     private String appointmentId;
     private String verificationId;
-    /** Whether the patient was actually created - decides if compensation is needed. */
-    private boolean patientCreated = false;
 
     @StartSaga
     @SagaEventHandler(associationProperty = "bookingId")
@@ -122,36 +118,22 @@ public class BookingProcessingSaga {
 
     @SagaEventHandler(associationProperty = "verificationId")
     public void handle(EmailVerifiedEvent event) {
-        this.patientId = idGenerator.newId();
-        SagaLifecycle.associateWith("patientId", this.patientId);
-        commandGateway.send(CreatePatientCommand.builder()
-                .patientId(this.patientId)
-                .phone(this.phone)
-                .email(this.email)
-                .name(this.name)
-                .build());
-        this.stateMachine = BookingProcessingStateMachine.PENDING_CREATE_PATIENT;
-    }
-
-    @SagaEventHandler(associationProperty = "patientId")
-    public void on(PatientCreationFailedEvent event) {
-        onStepFailed(PatientCreationFailedEvent.class.getSimpleName().replace("Event", ""), true);
-    }
-
-    @SagaEventHandler(associationProperty = "patientId")
-    public void on(PatientCreatedEvent event) {
-        this.patientCreated = true;
+        this.stateMachine = BookingProcessingStateMachine.PENDING_RESOLVE_PATIENT;
+        this.patientId = pendingPatients.resolve(this.bookingId, this.name, this.phone, idGenerator.newId());
         this.appointmentId = idGenerator.newId();
-
         SagaLifecycle.associateWith("appointmentId", this.appointmentId);
+        this.stateMachine = BookingProcessingStateMachine.PENDING_CREATE_APPOINTMENT;
+        sendCreateAppointment();
+    }
 
+    private void sendCreateAppointment() {
         this.commandGateway.send(CreateAppointmentCommand.builder()
                 .appointmentId(this.appointmentId)
                 .patientId(this.patientId)
                 .slotId(this.slotId)
+                .patientName(this.name)
+                .patientEmail(this.email)
                 .build());
-
-        this.stateMachine = BookingProcessingStateMachine.PENDING_CREATE_APPOINTMENT;
     }
 
     @SagaEventHandler(associationProperty = "appointmentId")
@@ -191,6 +173,9 @@ public class BookingProcessingSaga {
                 .bookingId(this.bookingId)
                 .appointmentId(this.appointmentId)
                 .patientId(this.patientId)
+                .name(this.name)
+                .phone(this.phone)
+                .email(this.email)
                 .build());
         this.stateMachine = BookingProcessingStateMachine.COMPLETED;
 
@@ -226,10 +211,6 @@ public class BookingProcessingSaga {
             return;
         }
 
-        if (this.stateMachine == BookingProcessingStateMachine.PENDING_CREATE_PATIENT) {
-            retryCreatePatient();
-            return;
-        }
         if (this.stateMachine == BookingProcessingStateMachine.PENDING_CREATE_APPOINTMENT) {
             retryCreateAppointment();
             return;
@@ -248,12 +229,8 @@ public class BookingProcessingSaga {
                 .fingerprint(this.fingerprint)
                 .build());
 
-        // 2. Delete the patient only if one was actually created
-        if (this.patientCreated && this.patientId != null) {
-            commandGateway.send(DeletePatientCommand.builder()
-                    .patientId(this.patientId)
-                    .build());
-        }
+        // 2. Drop the patient id held for this booking
+        pendingPatients.discard(this.bookingId);
 
         log.error("[Publish Booking Rejected] for [bookingId]: {}, [state]: {}", this.bookingId, this.stateMachine);
         // 3. Tell the booker and end the saga
@@ -262,29 +239,6 @@ public class BookingProcessingSaga {
                 .reason(this.reason)
                 .build());
         SagaLifecycle.end();
-    }
-
-    private void retryCreatePatient() {
-        if (this.retryCountPatient >= MAX_RETRY) {
-            log.error("Max retry exceeded for patient creation. Rollback.");
-            cancelDeadline();
-            rollbackWithCompensation();
-            return;
-        }
-        this.retryCountPatient++;
-        // Re-arm the overall deadline: a retrying saga must never lose its safety net.
-        rearmOverallDeadline();
-        deadlineManager.schedule(backoff(this.retryCountPatient), RETRY_CREATE_PATIENT, this.patientId);
-    }
-
-    @DeadlineHandler(deadlineName = RETRY_CREATE_PATIENT)
-    public void onRetryCreatePatient(String patientId) {
-        commandGateway.send(CreatePatientCommand.builder()
-                .patientId(this.patientId)
-                .email(this.email)
-                .name(this.name)
-                .phone(this.phone)
-                .build());
     }
 
     private void retryCreateAppointment() {
@@ -301,11 +255,7 @@ public class BookingProcessingSaga {
 
     @DeadlineHandler(deadlineName = RETRY_CREATE_APPOINTMENT)
     public void onRetryCreateAppointment(String appointmentId) {
-        this.commandGateway.send(CreateAppointmentCommand.builder()
-                .patientId(this.patientId)
-                .appointmentId(this.appointmentId)
-                .slotId(this.slotId)
-                .build());
+        sendCreateAppointment();
     }
 
     private static Duration backoff(int attempt) {

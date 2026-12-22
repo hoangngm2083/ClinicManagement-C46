@@ -8,7 +8,6 @@ import com.clinic.c46.booking.appointment.application.port.out.AppointmentViewRe
 import com.clinic.c46.booking.appointment.application.port.out.SlotViewRepository;
 import com.clinic.c46.booking.appointment.domain.event.AppointmentDeletedEvent;
 import com.clinic.c46.booking.catalog.application.port.in.PackageLookup;
-import com.clinic.c46.booking.patient.application.port.in.PatientReadService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -19,8 +18,7 @@ class AppointmentProjectionDeleteTest {
     void deletedEventRemovesTheRow() {
         AppointmentViewRepository appointments = mock(AppointmentViewRepository.class);
         AppointmentProjection projection = new AppointmentProjection(appointments,
-                mock(SlotViewRepository.class), mock(PackageLookup.class),
-                mock(PatientReadService.class));
+                mock(SlotViewRepository.class), mock(PackageLookup.class));
 
         projection.on(new AppointmentDeletedEvent("appointment-1"));
 
