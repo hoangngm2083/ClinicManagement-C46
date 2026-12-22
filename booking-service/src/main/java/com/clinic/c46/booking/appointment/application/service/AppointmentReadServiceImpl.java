@@ -1,5 +1,7 @@
 package com.clinic.c46.booking.appointment.application.service;
 
+import com.clinic.c46.booking.catalog.application.dto.PackageSummary;
+import com.clinic.c46.booking.catalog.application.port.in.PackageLookup;
 import com.clinic.c46.booking.appointment.application.dto.AppointmentDetailsDto;
 import com.clinic.c46.booking.appointment.application.dto.AppointmentDto;
 import com.clinic.c46.booking.appointment.application.dto.AppointmentSearchCriteria;
@@ -7,7 +9,6 @@ import com.clinic.c46.booking.appointment.application.dto.ServiceDto;
 import com.clinic.c46.booking.appointment.application.port.in.AppointmentReadService;
 import com.clinic.c46.booking.appointment.application.port.out.AppointmentViewRepository;
 import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.AppointmentView;
-import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.MedicalPackageRepView;
 import com.clinic.c46.platform.starter.helper.PageAndSortHelper;
 import com.clinic.c46.platform.starter.helper.SortDirection;
 import com.clinic.c46.platform.starter.helper.SpecificationBuilder;
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -29,6 +31,7 @@ import java.util.stream.Collectors;
 public class AppointmentReadServiceImpl implements AppointmentReadService {
 
     private final AppointmentViewRepository appointmentViewRepository;
+    private final PackageLookup packageLookup;
     private final PageAndSortHelper pageAndSortHelper;
     private final SpecificationBuilder specificationBuilder;
 
@@ -48,7 +51,13 @@ public class AppointmentReadServiceImpl implements AppointmentReadService {
         Page<AppointmentView> pageResult = appointmentViewRepository.findAll(
                 Specification.allOf(specKeyword).and(specState).and(specDate), pageable);
 
-        return pageAndSortHelper.toPaged(pageResult, this::toListItem, BasePagedResponse::new);
+        Map<String, String> packageNames = packageLookup
+                .findAllByIds(pageResult.stream().map(AppointmentView::getMedicalPackageId).collect(Collectors.toSet()))
+                .stream()
+                .collect(Collectors.toMap(PackageSummary::id, PackageSummary::name));
+
+        return pageAndSortHelper.toPaged(pageResult,
+                view -> toListItem(view, packageNames.get(view.getMedicalPackageId())), BasePagedResponse::new);
     }
 
     @Override
@@ -56,16 +65,15 @@ public class AppointmentReadServiceImpl implements AppointmentReadService {
         return appointmentViewRepository.findById(appointmentId).map(this::toDetails);
     }
 
-    private AppointmentDto toListItem(AppointmentView view) {
-        MedicalPackageRepView medicalPackage = view.getMedicalPackage();
+    private AppointmentDto toListItem(AppointmentView view, String packageName) {
         return AppointmentDto.builder()
                 .id(view.getId())
                 .patientId(view.getPatientId())
                 .patientName(view.getPatientName())
                 .shift(view.getShift())
                 .date(view.getDate())
-                .medicalPackageId(medicalPackage.getMedicalPackageId())
-                .medicalPackageName(medicalPackage.getMedicalPackageName())
+                .medicalPackageId(view.getMedicalPackageId())
+                .medicalPackageName(packageName)
                 .snapshotPrice(view.getSnapshotPrice())
                 .snapshotPriceVersion(view.getSnapshotPriceVersion())
                 .state(view.getState())
@@ -75,9 +83,9 @@ public class AppointmentReadServiceImpl implements AppointmentReadService {
     }
 
     private AppointmentDetailsDto toDetails(AppointmentView view) {
-        MedicalPackageRepView medicalPackage = view.getMedicalPackage();
-        Set<ServiceDto> services = medicalPackage.getServices().stream()
-                .map(service -> ServiceDto.builder().id(service.getId()).name(service.getName()).build())
+        Optional<PackageSummary> medicalPackage = packageLookup.find(view.getMedicalPackageId());
+        Set<ServiceDto> services = medicalPackage.map(PackageSummary::services).orElse(Set.of()).stream()
+                .map(service -> ServiceDto.builder().id(service.id()).name(service.name()).build())
                 .collect(Collectors.toSet());
         return AppointmentDetailsDto.builder()
                 .id(view.getId())
@@ -85,8 +93,8 @@ public class AppointmentReadServiceImpl implements AppointmentReadService {
                 .patientName(view.getPatientName())
                 .shift(view.getShift())
                 .date(view.getDate())
-                .medicalPackageId(medicalPackage.getMedicalPackageId())
-                .medicalPackageName(medicalPackage.getMedicalPackageName())
+                .medicalPackageId(view.getMedicalPackageId())
+                .medicalPackageName(medicalPackage.map(PackageSummary::name).orElse(null))
                 .snapshotPrice(view.getSnapshotPrice())
                 .snapshotPriceVersion(view.getSnapshotPriceVersion())
                 .state(view.getState())

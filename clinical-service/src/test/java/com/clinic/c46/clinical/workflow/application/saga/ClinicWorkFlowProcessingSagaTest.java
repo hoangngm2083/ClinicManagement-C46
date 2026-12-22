@@ -108,7 +108,8 @@ class ClinicWorkFlowProcessingSagaTest {
                 .whenPublishingA(formCreated())
                 .expectActiveSagas(1)
                 .expectPublishedEvents(MedicalFormBillingRequestedEvent.builder()
-                        .medicalFormId(MEDICAL_FORM_ID).invoiceId(INVOICE_ID).snapshotPrice(null).build());
+                        .medicalFormId(MEDICAL_FORM_ID).invoiceId(INVOICE_ID).snapshotPrice(null)
+                        .patientId(PATIENT_ID).packageIds(Set.of("pkg-1")).build());
     }
 
     @Test

@@ -5,6 +5,7 @@ import com.clinic.c46.clinical.contract.dto.MedicalFormDto;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
 import com.clinic.c46.clinical.contract.query.GetAllMedicalFormsQuery;
 import com.clinic.c46.clinical.contract.query.GetMedicalFormByIdQuery;
+import com.clinic.c46.booking.billing.application.service.PackageSnapshots;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.axonframework.commandhandling.gateway.CommandGateway;
@@ -35,6 +36,7 @@ public class InvoiceMigrationController {
 
     private final CommandGateway commandGateway;
     private final QueryGateway queryGateway;
+    private final PackageSnapshots packageSnapshots;
 
     /**
      * Migrate invoice for a specific medical form
@@ -60,6 +62,8 @@ public class InvoiceMigrationController {
                     IssueInvoiceCommand command = IssueInvoiceCommand.builder()
                             .invoiceId(invoiceId)
                             .medicalFormId(medicalFormId)
+                            .patientId(medicalFormDto.patientId())
+                            .packages(packageSnapshots.of(medicalFormDto.packageIds()))
                             .build();
 
                     return commandGateway.send(command)
@@ -107,6 +111,8 @@ public class InvoiceMigrationController {
                                 IssueInvoiceCommand command = IssueInvoiceCommand.builder()
                                         .invoiceId(invoiceId)
                                         .medicalFormId(medicalForm.id())
+                                        .patientId(medicalForm.patientId())
+                                        .packages(packageSnapshots.of(medicalForm.packageIds()))
                                         .build();
 
                                 return commandGateway.send(command)

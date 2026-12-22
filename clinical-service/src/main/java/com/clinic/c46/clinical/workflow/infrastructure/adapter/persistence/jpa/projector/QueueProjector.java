@@ -1,11 +1,11 @@
 package com.clinic.c46.clinical.workflow.infrastructure.adapter.persistence.jpa.projector;
 
+import com.clinic.c46.clinical.workflow.application.port.out.QueueItemViewRepository;
+import com.clinic.c46.clinical.workflow.infrastructure.adapter.persistence.jpa.projection.QueueItemView;
 import org.axonframework.config.ProcessingGroup;
 import com.clinic.c46.organization.contract.event.DepartmentCreatedEvent;
 import com.clinic.c46.organization.contract.event.DepartmentDeletedEvent;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
-import com.clinic.c46.clinical.workflow.application.dto.QueueItemDetailsDto;
-import com.clinic.c46.clinical.workflow.application.query.GetQueueItemDetailsByIdQuery;
 import com.clinic.c46.clinical.workflow.domain.event.QueueItemCompletedEvent;
 import com.clinic.c46.clinical.workflow.domain.event.QueueItemCreatedEvent;
 import com.clinic.c46.clinical.workflow.domain.event.QueueItemTakenEvent;
@@ -13,11 +13,8 @@ import com.clinic.c46.clinical.workflow.application.port.out.QueueViewRepository
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.axonframework.eventhandling.EventHandler;
-import org.axonframework.messaging.responsetypes.ResponseTypes;
-import org.axonframework.queryhandling.QueryGateway;
 import org.springframework.stereotype.Component;
 
-import java.util.Optional;
 
 @Component
 @RequiredArgsConstructor
@@ -26,7 +23,7 @@ import java.util.Optional;
 public class QueueProjector {
 
     private final QueueViewRepository queueViewRepository;
-    private final QueryGateway queryGateway;
+    private final QueueItemViewRepository queueItemViewRepository;
 
     @EventHandler
     public void on(QueueItemCreatedEvent event) {
@@ -47,20 +44,15 @@ public class QueueProjector {
     @EventHandler
     public void on(QueueItemCompletedEvent event) {
 
-        GetQueueItemDetailsByIdQuery getQueueItemByIdQuery = new GetQueueItemDetailsByIdQuery(event.queueItemId());
-        Optional<QueueItemDetailsDto> queueItemDetailsDtoOptional = queryGateway.query(getQueueItemByIdQuery,
-                        ResponseTypes.optionalInstanceOf(QueueItemDetailsDto.class))
-                .join();
-        if (queueItemDetailsDtoOptional.isEmpty()) {
-            throw new ResourceNotFoundException("Hồ sơ trong hàng đợi");
-        }
-        QueueItemDetailsDto queueItemDetailsDto = queueItemDetailsDtoOptional.get();
+        String queueId = queueItemViewRepository.findById(event.queueItemId())
+                .map(QueueItemView::getQueueId)
+                .orElseThrow(() -> new ResourceNotFoundException("Hồ sơ trong hàng đợi"));
 
-        if (queueViewRepository.isCompleted(queueItemDetailsDto.queueId(), event.queueItemId())) {
+        if (queueViewRepository.isCompleted(queueId, event.queueItemId())) {
             return; // idempotency
         }
 
-        queueViewRepository.complete(queueItemDetailsDto.queueId(), event.queueItemId());
+        queueViewRepository.complete(queueId, event.queueItemId());
     }
 
 

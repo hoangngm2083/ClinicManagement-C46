@@ -1,6 +1,8 @@
 package com.clinic.c46.booking.billing.domain.command;
 
 import java.math.BigDecimal;
+import java.util.List;
+import com.clinic.c46.booking.contract.event.InvoiceCreatedEvent;
 import lombok.Builder;
 import org.axonframework.modelling.command.TargetAggregateIdentifier;
 
@@ -12,5 +14,6 @@ import org.axonframework.modelling.command.TargetAggregateIdentifier;
  */
 @Builder
 public record IssueInvoiceCommand(
-        @TargetAggregateIdentifier String invoiceId, String medicalFormId, BigDecimal snapshotPrice) {
+        @TargetAggregateIdentifier String invoiceId, String medicalFormId, BigDecimal snapshotPrice,
+        String patientId, List<InvoiceCreatedEvent.PackageSnapshot> packages) {
 }

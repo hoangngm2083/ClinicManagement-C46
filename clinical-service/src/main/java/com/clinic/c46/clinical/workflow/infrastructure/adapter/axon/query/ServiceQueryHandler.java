@@ -2,7 +2,6 @@ package com.clinic.c46.clinical.workflow.infrastructure.adapter.axon.query;
 
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
 import com.clinic.c46.platform.starter.helper.SpecificationBuilder;
-import com.clinic.c46.booking.contract.query.GetServiceByIdQuery;
 import com.clinic.c46.clinical.workflow.application.dto.PackageRepDto;
 import com.clinic.c46.clinical.workflow.application.dto.ServiceRepDto;
 import com.clinic.c46.clinical.workflow.application.query.ExistsAllPackageByIdsQuery;
@@ -63,11 +62,5 @@ public class ServiceQueryHandler {
 
         return serviceRepDtos;
 
-    }
-
-    @QueryHandler
-    public Optional<ServiceRepDto> handle(GetServiceByIdQuery query) {
-        return serviceRepViewRepository.findById(query.medicalServiceId())
-                .map(serviceMapper::toDto);
     }
 }

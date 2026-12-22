@@ -1,12 +1,14 @@
 package com.clinic.c46.clinical.examination.infrastructure.adapter.persistence.jpa.projector;
 
+import com.clinic.c46.booking.contract.event.PatientCreatedEvent;
+import com.clinic.c46.platform.starter.exception.TransientDataNotReadyException;
+import com.clinic.c46.clinical.examination.application.port.out.PatientRepRepository;
+import com.clinic.c46.clinical.examination.infrastructure.adapter.persistence.jpa.projection.PatientRep;
 import org.axonframework.config.ProcessingGroup;
-import com.clinic.c46.booking.contract.dto.PatientDto;
 import com.clinic.c46.clinical.contract.event.ExaminationCompletedEvent;
 import com.clinic.c46.clinical.contract.event.ExaminationCreatedEvent;
 import com.clinic.c46.clinical.contract.event.ResultAddedEvent;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
-import com.clinic.c46.booking.contract.query.GetPatientByIdQuery;
 import com.clinic.c46.clinical.examination.domain.event.ExaminationDeletedEvent;
 import com.clinic.c46.clinical.examination.domain.event.ResultRemovedEvent;
 import com.clinic.c46.clinical.examination.domain.event.ResultStatusUpdatedEvent;
@@ -20,8 +22,6 @@ import com.clinic.c46.clinical.examination.application.port.out.ExamViewReposito
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.axonframework.eventhandling.EventHandler;
-import org.axonframework.messaging.responsetypes.ResponseTypes;
-import org.axonframework.queryhandling.QueryGateway;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,7 +34,13 @@ public class ExaminationViewProjector {
 
     private final ExamViewRepository examViewRepository;
     private final DoctorRepViewRepository doctorViewRepository;
-    private final QueryGateway queryGateway;
+    private final PatientRepRepository patientRepRepository;
+
+    // Same processing group as the handler below, so a rebuild always sees the patient first.
+    @EventHandler
+    public void on(PatientCreatedEvent event) {
+        patientRepRepository.save(new PatientRep(event.patientId(), event.name(), event.email()));
+    }
 
     @EventHandler
     public void on(ExaminationCreatedEvent event) {
@@ -47,20 +53,13 @@ public class ExaminationViewProjector {
                 .status(ExaminationStatus.PENDING)
                 .build();
 
-        GetPatientByIdQuery query = new GetPatientByIdQuery(event.patientId());
-        PatientDto patient = queryGateway.query(query, ResponseTypes.instanceOf(PatientDto.class))
-                .join();
+        PatientRep patient = patientRepRepository.findById(event.patientId())
+                .orElseThrow(() -> new TransientDataNotReadyException(
+                        "[examination.projection.ExaminationCreatedEvent.patient-not-found] patientId: "
+                                + event.patientId()));
 
-        if (patient == null) {
-            log.warn("[examination.projection.ExaminationCreatedEvent.patient-not-found] patientId: {}",
-                    event.patientId());
-            throw new IllegalStateException(
-                    "[examination.projection.ExaminationCreatedEvent.patient-not-found] patientId: "
-                            + event.patientId());
-        }
-
-        view.setPatientName(patient.name());
-        view.setPatientEmail(patient.email());
+        view.setPatientName(patient.getName());
+        view.setPatientEmail(patient.getEmail());
         view.markCreated();
         examViewRepository.save(view);
     }

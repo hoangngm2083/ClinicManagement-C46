@@ -8,7 +8,7 @@ import com.clinic.c46.booking.appointment.domain.command.LockSlotCommand;
 import com.clinic.c46.booking.appointment.domain.command.UpdateAppointmentStateCommand;
 import com.clinic.c46.booking.appointment.domain.query.ExistsBySlotIdQuery;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
-import com.clinic.c46.booking.contract.query.ExistsPatientByIdQuery;
+import com.clinic.c46.booking.patient.domain.query.ExistsPatientByIdQuery;
 import lombok.RequiredArgsConstructor;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.axonframework.messaging.responsetypes.ResponseTypes;

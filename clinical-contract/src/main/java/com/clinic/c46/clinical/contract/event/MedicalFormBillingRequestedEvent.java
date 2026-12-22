@@ -1,6 +1,7 @@
 package com.clinic.c46.clinical.contract.event;
 
 import java.math.BigDecimal;
+import java.util.Set;
 import lombok.Builder;
 
 /**
@@ -10,5 +11,6 @@ import lombok.Builder;
  * stored event also makes it stable across a redelivery of this one.
  */
 @Builder
-public record MedicalFormBillingRequestedEvent(String medicalFormId, String invoiceId, BigDecimal snapshotPrice) {
+public record MedicalFormBillingRequestedEvent(String medicalFormId, String invoiceId, BigDecimal snapshotPrice,
+                                               String patientId, Set<String> packageIds) {
 }

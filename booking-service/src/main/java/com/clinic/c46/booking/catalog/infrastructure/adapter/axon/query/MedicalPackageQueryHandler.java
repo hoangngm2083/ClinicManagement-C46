@@ -4,7 +4,9 @@ import com.clinic.c46.booking.contract.dto.MedicalPackagePrice;
 import com.clinic.c46.booking.contract.dto.MedicalPackageDTO;
 import com.clinic.c46.platform.starter.helper.SpecificationBuilder;
 import com.clinic.c46.platform.starter.query.BaseQueryHandler;
-import com.clinic.c46.booking.contract.query.*;
+import com.clinic.c46.booking.catalog.domain.query.ExistsAllServicesByIdsQuery;
+import com.clinic.c46.booking.catalog.domain.query.ExistsMedicalPackageByIdQuery;
+import com.clinic.c46.booking.catalog.domain.query.FindMedicalPackageByIdQuery;
 import com.clinic.c46.booking.catalog.domain.query.GetAllPackagesQuery;
 import com.clinic.c46.booking.catalog.application.dto.MedicalPackageDetailDTO;
 import com.clinic.c46.booking.catalog.application.dto.MedicalPackageExportDTO;
@@ -74,24 +76,6 @@ public class MedicalPackageQueryHandler extends BaseQueryHandler {
                                 .toList())
                         .build())
                 .orElse(null);
-    }
-
-    @QueryHandler
-    public Set<MedicalPackageDTO> handle(GetAllPackagesInIdsQuery q) {
-        return packageRepo.findAllById(q.ids())
-                .stream()
-                .map(view -> {
-                    BigDecimal currentPrice = view.getCurrentPrice();
-                    return MedicalPackageDTO.builder()
-                            .medicalPackageId(view.getId())
-                            .name(view.getName())
-                            .description(view.getDescription())
-                            .image(view.getImage())
-                            .price(currentPrice)
-                            .priceVersion(view.getCurrentPriceVersion())
-                            .build();
-                })
-                .collect(Collectors.toSet());
     }
 
     @QueryHandler

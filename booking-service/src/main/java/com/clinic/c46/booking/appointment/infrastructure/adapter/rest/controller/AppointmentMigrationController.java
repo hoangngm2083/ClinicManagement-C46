@@ -4,7 +4,7 @@ import com.clinic.c46.booking.appointment.application.port.out.SlotViewRepositor
 import com.clinic.c46.booking.appointment.domain.command.CreateAppointmentCommand;
 import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.SlotView;
 import com.clinic.c46.booking.contract.dto.PatientDto;
-import com.clinic.c46.booking.contract.query.GetAllPatientsQuery;
+import com.clinic.c46.booking.patient.domain.query.GetAllPatientsQuery;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.axonframework.commandhandling.gateway.CommandGateway;

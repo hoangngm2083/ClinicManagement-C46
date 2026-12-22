@@ -36,6 +36,12 @@ public final class InvariantRules {
     @ArchTest
     static final ArchRule policiesOnlyCommandTheirOwnContext = HexagonalRules.POLICIES_ONLY_COMMAND_THEIR_OWN_CONTEXT;
 
+    @ArchTest
+    static final ArchRule applicationAsksThroughPorts = HexagonalRules.APPLICATION_ASKS_THROUGH_PORTS;
+
+    @ArchTest
+    static final ArchRule projectorsDoNotCallOut = HexagonalRules.PROJECTORS_DO_NOT_CALL_OUT;
+
     /** Every rule allows an empty match, so a wrong {@code packages} value would otherwise pass silently. */
     @ArchTest
     static void analyzedClassesAreNotEmpty(JavaClasses classes) {

@@ -1,8 +1,10 @@
 package com.clinic.c46.booking.catalog.application.service;
 
+import com.clinic.c46.booking.catalog.application.port.out.DepartmentDirectory;
+import java.util.Set;
 import com.clinic.c46.booking.catalog.application.port.in.MedicalServiceService;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
-import com.clinic.c46.booking.contract.query.ExistsServiceByIdQuery;
+import com.clinic.c46.booking.catalog.domain.query.ExistsServiceByIdQuery;
 import com.clinic.c46.booking.catalog.domain.command.CreateMedicalServiceCommand;
 import com.clinic.c46.booking.catalog.domain.command.DeleteMedicalServiceCommand;
 import com.clinic.c46.booking.catalog.domain.command.UpdateMedicalServiceInfoCommand;
@@ -25,6 +27,7 @@ import com.clinic.c46.booking.catalog.application.dto.MedicalServiceExportDTO;
 public class MedicalServiceServiceImpl implements MedicalServiceService {
     private final CommandGateway commandGateway;
     private final QueryGateway queryGateway;
+    private final DepartmentDirectory departmentDirectory;
     private final MedicalServiceViewReader viewReader;
 
     @Override
@@ -69,23 +72,11 @@ public class MedicalServiceServiceImpl implements MedicalServiceService {
     private void validateDepartmentExists(String departmentId) {
         if (departmentId == null || departmentId.isEmpty()) return;
 
-        try {
-            Boolean exists = queryGateway.query(new com.clinic.c46.organization.contract.query.ExistsDepartmentByIdQuery(departmentId),
-                    ResponseTypes.instanceOf(Boolean.class)).join();
-
-            if (Boolean.FALSE.equals(exists)) {
-                log.warn("Department not found: {}", departmentId);
-                throw new ResourceNotFoundException("Phòng ban");
-            }
-        } catch (Exception e) {
-            if (e instanceof ResourceNotFoundException) {
-                throw e;
-            }
-            log.error("Error validating department existence: {}", departmentId, e);
-            throw new RuntimeException("Lỗi khi kiểm tra phòng ban tồn tại", e);
+        if (departmentDirectory.existingIds(Set.of(departmentId)).isEmpty()) {
+            log.warn("Department not found: {}", departmentId);
+            throw new ResourceNotFoundException("Phòng ban");
         }
     }
-
 
     @Override
     public java.util.concurrent.CompletableFuture<byte[]> exportServices(com.clinic.c46.booking.catalog.domain.query.GetAllMedicalServicesQuery query) {

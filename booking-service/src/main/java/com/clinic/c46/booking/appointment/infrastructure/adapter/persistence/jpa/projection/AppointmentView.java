@@ -30,9 +30,8 @@ public class AppointmentView extends BaseView {
     private BigDecimal snapshotPrice;
     private int snapshotPriceVersion;
 
-    // --- Chỉ giữ relation ManyToOne ---
-    @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "medical_package_id") // tên cột foreign key trong DB
-    private MedicalPackageRepView medicalPackage;
+    // Catalog owns the package; only its id is stored here.
+    @Column(name = "medical_package_id")
+    private String medicalPackageId;
 }
 

@@ -66,6 +66,8 @@ public class InvoiceAggregate {
                 .invoiceId(command.invoiceId())
                 .medicalFormId(command.medicalFormId())
                 .snapshotPrice(command.snapshotPrice())
+                .patientId(command.patientId())
+                .packages(command.packages())
                 .build());
     }
 

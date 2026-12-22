@@ -1,9 +1,9 @@
 package com.clinic.c46.booking.appointment.application.service;
 
+import com.clinic.c46.booking.catalog.application.port.in.PackageLookup;
 import com.clinic.c46.booking.appointment.application.port.in.SlotService;
 import com.clinic.c46.booking.appointment.domain.command.CreateSlotCommand;
 import com.clinic.c46.booking.appointment.domain.command.UpdateSlotMaxQuantityCommand;
-import com.clinic.c46.booking.appointment.domain.query.ExistsMedicalPackageByIdQuery;
 import com.clinic.c46.booking.appointment.domain.query.ExistsSlotByDateShiftPackageQuery;
 import com.clinic.c46.booking.appointment.application.dto.CreateSlotInput;
 import com.clinic.c46.platform.starter.exception.ResourceExistedException;
@@ -23,19 +23,16 @@ public class SlotServiceImpl implements SlotService {
 
     private final CommandGateway commandGateway;
     private final QueryGateway queryGateway;
+    private final PackageLookup packageLookup;
 
     @Override
     public CompletableFuture<String> create(CreateSlotInput request) {
         String slotId = UUID.randomUUID().toString();
 
         // Check if medical package exists
-        ExistsMedicalPackageByIdQuery medicalPackageQuery = ExistsMedicalPackageByIdQuery.builder()
-                .medicalPackageId(request.medicalPackageId())
-                .build();
-
-        return queryGateway.query(medicalPackageQuery, ResponseTypes.instanceOf(Boolean.class))
+        return CompletableFuture.completedFuture(packageLookup.exists(request.medicalPackageId()))
                 .thenCompose(medicalPackageExists -> {
-                    if (Boolean.FALSE.equals(medicalPackageExists)) {
+                    if (!medicalPackageExists) {
                         throw new ResourceNotFoundException("Gói khám");
                     }
 

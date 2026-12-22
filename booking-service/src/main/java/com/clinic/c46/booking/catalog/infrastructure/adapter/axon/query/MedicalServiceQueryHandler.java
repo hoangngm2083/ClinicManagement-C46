@@ -1,7 +1,7 @@
 package com.clinic.c46.booking.catalog.infrastructure.adapter.axon.query;
 
 import com.clinic.c46.platform.starter.query.BaseQueryHandler;
-import com.clinic.c46.booking.contract.query.ExistsServiceByIdQuery;
+import com.clinic.c46.booking.catalog.domain.query.ExistsServiceByIdQuery;
 import com.clinic.c46.booking.catalog.application.dto.MedicalServiceDetailsDTO;
 import com.clinic.c46.booking.catalog.application.dto.MedicalServicesPagedDto;
 import com.clinic.c46.booking.catalog.infrastructure.adapter.persistence.jpa.projection.MedicalServiceView;

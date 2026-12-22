@@ -6,10 +6,15 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import com.clinic.c46.booking.billing.application.service.PackageSnapshots;
 import com.clinic.c46.booking.billing.domain.command.IssueInvoiceCommand;
+import com.clinic.c46.booking.contract.event.InvoiceCreatedEvent.PackageSnapshot;
 import com.clinic.c46.clinical.contract.event.MedicalFormBillingRequestedEvent;
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,18 +28,24 @@ class MedicalFormBillingPolicyTest {
     private static final String INVOICE_ID = "invoice-1";
     private static final BigDecimal SNAPSHOT_PRICE = BigDecimal.valueOf(500_000);
 
+    private static final List<PackageSnapshot> PACKAGES =
+            List.of(new PackageSnapshot("pkg-1", "Goi 1", BigDecimal.valueOf(300_000), 1));
+
     private CommandGateway commandGateway;
     private MedicalFormBillingPolicy policy;
 
     @BeforeEach
     void setUp() {
         commandGateway = mock(CommandGateway.class);
-        policy = new MedicalFormBillingPolicy(commandGateway);
+        PackageSnapshots snapshots = mock(PackageSnapshots.class);
+        when(snapshots.of(Set.of("pkg-1"))).thenReturn(PACKAGES);
+        policy = new MedicalFormBillingPolicy(commandGateway, snapshots);
     }
 
     private static MedicalFormBillingRequestedEvent requested() {
         return MedicalFormBillingRequestedEvent.builder()
-                .medicalFormId(MEDICAL_FORM_ID).invoiceId(INVOICE_ID).snapshotPrice(SNAPSHOT_PRICE).build();
+                .medicalFormId(MEDICAL_FORM_ID).invoiceId(INVOICE_ID).snapshotPrice(SNAPSHOT_PRICE)
+                .patientId("pat-1").packageIds(Set.of("pkg-1")).build();
     }
 
     /**
@@ -51,6 +62,7 @@ class MedicalFormBillingPolicyTest {
         assertThat(captor.getValue())
                 .isEqualTo(IssueInvoiceCommand.builder()
                         .invoiceId(INVOICE_ID).medicalFormId(MEDICAL_FORM_ID).snapshotPrice(SNAPSHOT_PRICE)
+                        .patientId("pat-1").packages(PACKAGES)
                         .build());
     }
 

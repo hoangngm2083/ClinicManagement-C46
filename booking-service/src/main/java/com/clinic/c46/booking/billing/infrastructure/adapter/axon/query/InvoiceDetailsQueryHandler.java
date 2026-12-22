@@ -4,7 +4,7 @@ import com.clinic.c46.booking.contract.dto.InvoiceDetailsDto;
 import com.clinic.c46.booking.contract.dto.MedicalPackageRepDto;
 import com.clinic.c46.booking.contract.dto.PatientDto;
 import com.clinic.c46.booking.contract.query.GetInvoiceDetailsByIdQuery;
-import com.clinic.c46.booking.contract.query.GetPatientByIdQuery;
+import com.clinic.c46.booking.patient.domain.query.GetPatientByIdQuery;
 import com.clinic.c46.booking.billing.infrastructure.adapter.persistence.jpa.projection.InvoiceProjection;
 import com.clinic.c46.booking.billing.infrastructure.adapter.persistence.jpa.projection.MedicalPackageRep;
 import com.clinic.c46.booking.billing.application.port.out.InvoiceRepository;

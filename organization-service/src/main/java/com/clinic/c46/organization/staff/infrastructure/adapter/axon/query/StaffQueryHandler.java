@@ -2,7 +2,7 @@ package com.clinic.c46.organization.staff.infrastructure.adapter.axon.query;
 
 
 import com.clinic.c46.organization.contract.query.ExistsStaffByIdQuery;
-import com.clinic.c46.organization.contract.query.GetIdOfAllStaffQuery;
+import com.clinic.c46.organization.staff.domain.query.GetIdOfAllStaffQuery;
 import com.clinic.c46.organization.staff.application.dto.StaffDto;
 import com.clinic.c46.organization.staff.application.dto.StaffsPagedDTO;
 import com.clinic.c46.organization.staff.application.port.out.StaffViewRepository;

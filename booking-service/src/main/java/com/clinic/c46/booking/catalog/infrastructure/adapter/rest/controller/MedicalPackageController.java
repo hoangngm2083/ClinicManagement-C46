@@ -2,7 +2,7 @@ package com.clinic.c46.booking.catalog.infrastructure.adapter.rest.controller;
 
 
 import com.clinic.c46.platform.starter.helper.SortDirection;
-import com.clinic.c46.booking.contract.query.FindMedicalPackageByIdQuery;
+import com.clinic.c46.booking.catalog.domain.query.FindMedicalPackageByIdQuery;
 import com.clinic.c46.booking.catalog.domain.query.GetAllPackagesQuery;
 import com.clinic.c46.booking.catalog.application.dto.MedicalPackageDetailDTO;
 import com.clinic.c46.booking.catalog.application.dto.MedicalPackagesPagedDto;

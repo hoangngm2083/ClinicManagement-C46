@@ -1,9 +1,9 @@
 package com.clinic.c46.booking.appointment.infrastructure.adapter.rest.controller;
 
-import com.clinic.c46.booking.appointment.application.port.out.MedicalPackageRepViewRepository;
+import com.clinic.c46.booking.catalog.application.dto.PackageSummary;
+import com.clinic.c46.booking.catalog.application.port.in.PackageLookup;
 import com.clinic.c46.booking.appointment.application.port.out.SlotViewRepository;
 import com.clinic.c46.booking.appointment.domain.command.CreateSlotCommand;
-import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.MedicalPackageRepView;
 import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.SlotView;
 import com.clinic.c46.platform.contract.shared.Shift;
 import lombok.RequiredArgsConstructor;
@@ -28,7 +28,7 @@ import java.util.UUID;
 public class SlotMigrationController {
 
     private final SlotViewRepository slotViewRepository;
-    private final MedicalPackageRepViewRepository medicalPackageViewRepository;
+    private final PackageLookup packageLookup;
     private final CommandGateway commandGateway;
 
     /**
@@ -116,7 +116,7 @@ public class SlotMigrationController {
             log.info("Starting new slots creation for all medical packages");
 
             // Step 1: Get all medical packages from database
-            List<MedicalPackageRepView> packages = medicalPackageViewRepository.findAll();
+            List<PackageSummary> packages = packageLookup.findAll();
             log.info("Retrieved {} medical packages", packages.size());
 
             if (packages.isEmpty()) {
@@ -128,12 +128,12 @@ public class SlotMigrationController {
             List<String> createdSlots = new ArrayList<>();
             List<String> failedSlots = new ArrayList<>();
 
-            for (MedicalPackageRepView pkg : packages) {
+            for (PackageSummary pkg : packages) {
                 try {
-                    createSlotsForPackage(pkg.getMedicalPackageId(), createdSlots, failedSlots);
+                    createSlotsForPackage(pkg.id(), createdSlots, failedSlots);
                 } catch (Exception e) {
-                    log.error("Failed to create slots for package: {}", pkg.getMedicalPackageId(), e);
-                    failedSlots.add(pkg.getMedicalPackageId());
+                    log.error("Failed to create slots for package: {}", pkg.id(), e);
+                    failedSlots.add(pkg.id());
                 }
             }
 
@@ -164,8 +164,9 @@ public class SlotMigrationController {
             log.info("Creating slots for medical package: {}", medicalPackageId);
 
             // Verify package exists
-            medicalPackageViewRepository.findById(medicalPackageId)
-                    .orElseThrow(() -> new IllegalArgumentException("Medical package not found: " + medicalPackageId));
+            if (!packageLookup.exists(medicalPackageId)) {
+                throw new IllegalArgumentException("Medical package not found: " + medicalPackageId);
+            }
 
             List<String> createdSlots = new ArrayList<>();
             List<String> failedSlots = new ArrayList<>();

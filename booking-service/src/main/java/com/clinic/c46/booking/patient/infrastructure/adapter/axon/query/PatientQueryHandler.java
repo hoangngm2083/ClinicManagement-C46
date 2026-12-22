@@ -2,10 +2,10 @@ package com.clinic.c46.booking.patient.infrastructure.adapter.axon.query;
 
 
 import com.clinic.c46.booking.contract.dto.PatientDto;
-import com.clinic.c46.booking.contract.query.ExistsPatientByIdQuery;
-import com.clinic.c46.booking.contract.query.FindPatientByIdQuery;
-import com.clinic.c46.booking.contract.query.GetAllPatientsQuery;
-import com.clinic.c46.booking.contract.query.GetPatientByIdQuery;
+import com.clinic.c46.booking.patient.domain.query.ExistsPatientByIdQuery;
+import com.clinic.c46.booking.patient.domain.query.FindPatientByIdQuery;
+import com.clinic.c46.booking.patient.domain.query.GetAllPatientsQuery;
+import com.clinic.c46.booking.patient.domain.query.GetPatientByIdQuery;
 import com.clinic.c46.booking.patient.application.dto.PatientInfo;
 import com.clinic.c46.booking.patient.application.port.in.PatientReadService;
 import com.clinic.c46.booking.patient.application.port.out.PatientViewRepository;

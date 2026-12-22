@@ -1,4 +1,4 @@
-package com.clinic.c46.booking.appointment.domain.query;
+package com.clinic.c46.booking.catalog.domain.query;
 
 import lombok.Builder;
 

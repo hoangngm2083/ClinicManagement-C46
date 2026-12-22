@@ -1,6 +1,7 @@
 package com.clinic.c46.booking.catalog.infrastructure.adapter.rest.controller;
 
-import com.clinic.c46.organization.contract.query.GetIdOfAllDepartmentQuery;
+import com.clinic.c46.booking.catalog.application.port.out.DepartmentViewRepRepository;
+import com.clinic.c46.booking.catalog.infrastructure.adapter.persistence.jpa.projection.DepartmentViewRep;
 import com.clinic.c46.booking.catalog.application.port.in.MedicalPackageService;
 import com.clinic.c46.booking.catalog.application.port.in.MedicalServiceService;
 import com.clinic.c46.booking.catalog.domain.command.CreateMedicalPackageCommand;
@@ -10,8 +11,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.axonframework.messaging.responsetypes.ResponseTypes;
-import org.axonframework.queryhandling.QueryGateway;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -28,7 +27,7 @@ import java.util.concurrent.CompletableFuture;
 @Slf4j
 public class MigrateController {
 
-  private final QueryGateway queryGateway;
+  private final DepartmentViewRepRepository departmentRepository;
   private final MedicalServiceService medicalServiceService;
   private final MedicalPackageService medicalPackageService;
   private final ObjectMapper objectMapper = new ObjectMapper();
@@ -39,10 +38,7 @@ public class MigrateController {
       log.info("Starting database migration...");
 
       // Step 1: Query all department IDs
-      CompletableFuture<List<String>> departmentIds = queryGateway.query(new GetIdOfAllDepartmentQuery(),
-          ResponseTypes.multipleInstancesOf(String.class));
-
-      List<String> departments = departmentIds.get();
+      List<String> departments = departmentRepository.findAll().stream().map(DepartmentViewRep::getId).toList();
       log.info("Retrieved {} departments", departments.size());
 
       if (departments.isEmpty()) {

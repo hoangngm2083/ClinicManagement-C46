@@ -1,15 +1,15 @@
 package com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projector;
 
 
+import com.clinic.c46.booking.catalog.application.dto.PackageSummary;
+import com.clinic.c46.booking.catalog.application.port.in.PackageLookup;
 import org.axonframework.config.ProcessingGroup;
 import com.clinic.c46.booking.appointment.application.port.out.AppointmentViewRepository;
-import com.clinic.c46.booking.appointment.application.port.out.MedicalPackageRepViewRepository;
 import com.clinic.c46.booking.appointment.application.port.out.SlotViewRepository;
 import com.clinic.c46.booking.appointment.domain.enums.AppointmentState;
 import com.clinic.c46.booking.appointment.domain.event.AppointmentDeletedEvent;
 import com.clinic.c46.booking.appointment.domain.event.AppointmentStateUpdatedEvent;
 import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.AppointmentView;
-import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.MedicalPackageRepView;
 import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.SlotView;
 import com.clinic.c46.booking.appointment.infrastructure.adapter.exception.DataNotFoundRetryableException;
 import com.clinic.c46.booking.patient.application.dto.PatientInfo;
@@ -27,6 +27,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -36,7 +37,7 @@ public class AppointmentProjection {
 
     private final AppointmentViewRepository appointmentRepository;
     private final SlotViewRepository slotViewRepository;
-    private final MedicalPackageRepViewRepository medicalPackageViewRepository;
+    private final PackageLookup packageLookup;
     private final PatientReadService patientReadService;
 
     @EventHandler
@@ -54,16 +55,18 @@ public class AppointmentProjection {
         SlotView slotView = slotViewRepository.findById(event.slotId())
                 .orElseThrow(() -> new IllegalStateException("Slot not found yet for event: " + event.slotId()));
 
-        MedicalPackageRepView medicalPackageView = medicalPackageViewRepository.findById(slotView.getMedicalPackageId())
+        PackageSummary medicalPackage = packageLookup.find(slotView.getMedicalPackageId())
                 .orElseThrow(() -> new IllegalStateException(
                         "MedicalPackage not available yet for slot: " + slotView.getMedicalPackageId()));
 
         // Fetch patient with retry mechanism
         PatientInfo patient = fetchPatientWithRetry(event.patientId());
 
-        // Snapshot price and priceVersion at booking time
-        BigDecimal currentPrice = medicalPackageView.getCurrentPrice();
-        int currentPriceVersion = medicalPackageView.getCurrentPriceVersion();
+        // Keep the price taken the first time: a replay must not re-read today's catalog price.
+        Optional<AppointmentView> existing = appointmentRepository.findById(event.appointmentId());
+        BigDecimal currentPrice = existing.map(AppointmentView::getSnapshotPrice).orElse(medicalPackage.price());
+        int currentPriceVersion = existing.map(AppointmentView::getSnapshotPriceVersion)
+                .orElse(medicalPackage.priceVersion());
 
         AppointmentView view = AppointmentView.builder()
                 .id(event.appointmentId())
@@ -71,7 +74,7 @@ public class AppointmentProjection {
                 .patientName(patient.name())
                 .shift(slotView.getShift())
                 .date(slotView.getDate())
-                .medicalPackage(medicalPackageView)
+                .medicalPackageId(medicalPackage.id())
                 .snapshotPrice(currentPrice)
                 .snapshotPriceVersion(currentPriceVersion)
                 .state(AppointmentState.CREATED.name())
@@ -102,13 +105,15 @@ public class AppointmentProjection {
         SlotView slotView = slotViewRepository.findById(event.slotId())
                 .orElseThrow(() -> new IllegalStateException("Slot not found yet for event: " + event.slotId()));
 
-        MedicalPackageRepView medicalPackageView = medicalPackageViewRepository.findById(slotView.getMedicalPackageId())
+        PackageSummary medicalPackage = packageLookup.find(slotView.getMedicalPackageId())
                 .orElseThrow(() -> new IllegalStateException(
                         "MedicalPackage not available yet for slot: " + slotView.getMedicalPackageId()));
 
-        // Snapshot price and priceVersion at booking time
-        BigDecimal currentPrice = medicalPackageView.getCurrentPrice();
-        int currentPriceVersion = medicalPackageView.getCurrentPriceVersion();
+        // Keep the price taken the first time: a replay must not re-read today's catalog price.
+        Optional<AppointmentView> existing = appointmentRepository.findById(event.appointmentId());
+        BigDecimal currentPrice = existing.map(AppointmentView::getSnapshotPrice).orElse(medicalPackage.price());
+        int currentPriceVersion = existing.map(AppointmentView::getSnapshotPriceVersion)
+                .orElse(medicalPackage.priceVersion());
 
         AppointmentView view = AppointmentView.builder()
                 .id(event.appointmentId())
@@ -116,7 +121,7 @@ public class AppointmentProjection {
                 .patientName("Patient details pending") // Temporary placeholder
                 .shift(slotView.getShift())
                 .date(slotView.getDate())
-                .medicalPackage(medicalPackageView)
+                .medicalPackageId(medicalPackage.id())
                 .snapshotPrice(currentPrice)
                 .snapshotPriceVersion(currentPriceVersion)
                 .state(AppointmentState.CREATED.name())

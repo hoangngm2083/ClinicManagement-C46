@@ -238,6 +238,46 @@ public final class HexagonalRules {
             .as("R14 policiesOnlyCommandTheirOwnContext: a policy - in ..application.policy.. or named *Policy - "
                     + "may only depend on *Command classes from its own context");
 
+    /**
+     * R15: the application asks another context a question through its own out-port; only an adapter names the
+     * other context's query. Its events stay usable, reacting to them is application work.
+     */
+    public static final ArchRule APPLICATION_ASKS_THROUGH_PORTS = classes()
+            .that().resideInAPackage("..application..")
+            .should(notDependOnAnotherContextsQueries())
+            .allowEmptyShould(true)
+            .as("R15 applicationAsksThroughPorts: ..application.. must not depend on another context's "
+                    + "..contract.query..");
+
+    /**
+     * R16: a projector builds its read model from events and local replicas. Asking anyone else makes a rebuild
+     * depend on what that someone answers today.
+     */
+    public static final ArchRule PROJECTORS_DO_NOT_CALL_OUT = noClasses()
+            .that(haveMethodAnnotatedWithAnyOf("org.axonframework.eventhandling.EventHandler"))
+            .should().dependOnClassesThat(nameMatching("org\\.axonframework\\.queryhandling\\.QueryGateway")
+                    .or(resideInAPackage("..adapter.external..")))
+            .allowEmptyShould(true)
+            .as("R16 projectorsDoNotCallOut: a class with an @EventHandler method must not depend on QueryGateway "
+                    + "or ..adapter.external..");
+
+    private static ArchCondition<JavaClass> notDependOnAnotherContextsQueries() {
+        return new ArchCondition<>("not depend on another context's queries") {
+            @Override
+            public void check(JavaClass origin, ConditionEvents events) {
+                String ownContext = contextOf(origin.getName());
+                for (Dependency dependency : origin.getDirectDependenciesFromSelf()) {
+                    JavaClass target = dependency.getTargetClass();
+                    String targetContext = contextOf(target.getName());
+                    if (target.getPackageName().contains(".contract.query")
+                            && targetContext != null && !targetContext.equals(ownContext)) {
+                        events.add(SimpleConditionEvent.violated(dependency, dependency.getDescription()));
+                    }
+                }
+            }
+        };
+    }
+
     private static DescribedPredicate<JavaClass> haveMethodAnnotatedWithAnyOf(String... annotations) {
         return new DescribedPredicate<>("have a method annotated with " + String.join(" or ", annotations)) {
             @Override

@@ -3,6 +3,7 @@ package com.clinic.c46.booking.billing.application.policy;
 import com.clinic.c46.booking.billing.domain.command.IssueInvoiceCommand;
 import com.clinic.c46.clinical.contract.event.MedicalFormBillingRequestedEvent;
 import java.util.concurrent.TimeUnit;
+import com.clinic.c46.booking.billing.application.service.PackageSnapshots;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.axonframework.commandhandling.gateway.CommandGateway;
@@ -32,6 +33,7 @@ public class MedicalFormBillingPolicy {
     private static final long COMMAND_TIMEOUT_SECONDS = 30;
 
     private final CommandGateway commandGateway;
+    private final PackageSnapshots packageSnapshots;
 
     @EventHandler
     public void on(MedicalFormBillingRequestedEvent event) {
@@ -39,6 +41,8 @@ public class MedicalFormBillingPolicy {
                 .invoiceId(event.invoiceId())
                 .medicalFormId(event.medicalFormId())
                 .snapshotPrice(event.snapshotPrice())
+                .patientId(event.patientId())
+                .packages(packageSnapshots.of(event.packageIds()))
                 .build(), COMMAND_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         log.info("[MedicalFormBillingPolicy] Issued invoice {} for medical form {}",
                 event.invoiceId(), event.medicalFormId());

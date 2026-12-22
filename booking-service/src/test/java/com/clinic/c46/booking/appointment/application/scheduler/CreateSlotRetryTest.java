@@ -1,9 +1,9 @@
 package com.clinic.c46.booking.appointment.application.scheduler;
 
-import com.clinic.c46.booking.appointment.application.port.out.MedicalPackageRepViewRepository;
 import com.clinic.c46.booking.appointment.application.port.out.SlotViewRepository;
 import com.clinic.c46.booking.appointment.domain.command.CreateSlotCommand;
-import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.MedicalPackageRepView;
+import com.clinic.c46.booking.catalog.application.dto.PackageSummary;
+import com.clinic.c46.booking.catalog.application.port.in.PackageLookup;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -119,7 +119,7 @@ class CreateSlotRetryTest {
     @DisplayName("The scheduler creates both shifts for every package without a slot")
     void createsBothShiftsForEveryPackage() {
         SlotViewRepository slotRepo = Mockito.mock(SlotViewRepository.class);
-        MedicalPackageRepViewRepository packageRepo = Mockito.mock(MedicalPackageRepViewRepository.class);
+        PackageLookup packageRepo = Mockito.mock(PackageLookup.class);
         SlotCreator creator = Mockito.mock(SlotCreator.class);
         when(packageRepo.findAll()).thenReturn(List.of(pkg("pkg-1"), pkg("pkg-2")));
         when(slotRepo.existsByDateAndShiftAndMedicalPackageId(any(), anyInt(), anyString())).thenReturn(false);
@@ -137,7 +137,7 @@ class CreateSlotRetryTest {
     @DisplayName("An existing slot is not created twice")
     void skipsExistingSlots() {
         SlotViewRepository slotRepo = Mockito.mock(SlotViewRepository.class);
-        MedicalPackageRepViewRepository packageRepo = Mockito.mock(MedicalPackageRepViewRepository.class);
+        PackageLookup packageRepo = Mockito.mock(PackageLookup.class);
         SlotCreator creator = Mockito.mock(SlotCreator.class);
         when(packageRepo.findAll()).thenReturn(List.of(pkg("pkg-1")));
         when(slotRepo.existsByDateAndShiftAndMedicalPackageId(any(), anyInt(), anyString())).thenReturn(true);
@@ -152,7 +152,7 @@ class CreateSlotRetryTest {
     @DisplayName("No packages yet -> no slots created, no error")
     void doesNothingWithoutPackages() {
         SlotViewRepository slotRepo = Mockito.mock(SlotViewRepository.class);
-        MedicalPackageRepViewRepository packageRepo = Mockito.mock(MedicalPackageRepViewRepository.class);
+        PackageLookup packageRepo = Mockito.mock(PackageLookup.class);
         SlotCreator creator = Mockito.mock(SlotCreator.class);
         when(packageRepo.findAll()).thenReturn(List.of());
 
@@ -161,17 +161,14 @@ class CreateSlotRetryTest {
     }
 
     private static CreateSlotScheduler scheduler(SlotViewRepository slotRepo,
-            MedicalPackageRepViewRepository packageRepo, SlotCreator creator) {
+            PackageLookup packageRepo, SlotCreator creator) {
         CreateSlotScheduler s = new CreateSlotScheduler(slotRepo, packageRepo, creator);
         ReflectionTestUtils.setField(s, "weeksAhead", 4);
         return s;
     }
 
-    private static MedicalPackageRepView pkg(String id) {
-        MedicalPackageRepView v = new MedicalPackageRepView();
-        v.setMedicalPackageId(id);
-        v.setMedicalPackageName("Goi " + id);
-        return v;
+    private static PackageSummary pkg(String id) {
+        return new PackageSummary(id, "Goi " + id, null, 1, java.util.Set.of());
     }
 
     @EnableRetry

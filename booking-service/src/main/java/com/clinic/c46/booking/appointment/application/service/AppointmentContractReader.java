@@ -1,8 +1,9 @@
 package com.clinic.c46.booking.appointment.application.service;
 
+import com.clinic.c46.booking.catalog.application.dto.PackageSummary;
+import com.clinic.c46.booking.catalog.application.port.in.PackageLookup;
 import com.clinic.c46.booking.appointment.application.port.out.AppointmentViewRepository;
 import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.AppointmentView;
-import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.MedicalPackageRepView;
 import com.clinic.c46.booking.contract.dto.AppointmentDetailsDto;
 import com.clinic.c46.platform.starter.helper.SpecificationBuilder;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,7 @@ public class AppointmentContractReader {
 
     private final AppointmentViewRepository appointmentViewRepository;
     private final SpecificationBuilder specificationBuilder;
+    private final PackageLookup packageLookup;
 
     public Optional<AppointmentView> findView(String appointmentId) {
         return appointmentViewRepository.findById(appointmentId);
@@ -35,11 +37,13 @@ public class AppointmentContractReader {
 
     /** {@code patientEmail} is null when the caller does not need it. */
     public AppointmentDetailsDto toContract(AppointmentView view, String patientEmail) {
-        MedicalPackageRepView medicalPackage = view.getMedicalPackage();
-        Set<AppointmentDetailsDto.ServiceDto> services = medicalPackage.getServices().stream()
+        Optional<PackageSummary> medicalPackage = packageLookup.find(view.getMedicalPackageId());
+        Set<AppointmentDetailsDto.ServiceDto> services = medicalPackage.map(PackageSummary::services)
+                .orElse(Set.of())
+                .stream()
                 .map(service -> AppointmentDetailsDto.ServiceDto.builder()
-                        .id(service.getId())
-                        .name(service.getName())
+                        .id(service.id())
+                        .name(service.name())
                         .build())
                 .collect(Collectors.toSet());
 
@@ -50,8 +54,8 @@ public class AppointmentContractReader {
                 .patientEmail(patientEmail)
                 .shift(view.getShift())
                 .date(view.getDate())
-                .medicalPackageId(medicalPackage.getMedicalPackageId())
-                .medicalPackageName(medicalPackage.getMedicalPackageName())
+                .medicalPackageId(view.getMedicalPackageId())
+                .medicalPackageName(medicalPackage.map(PackageSummary::name).orElse(null))
                 .snapshotPrice(view.getSnapshotPrice())
                 .snapshotPriceVersion(view.getSnapshotPriceVersion())
                 .state(view.getState())

@@ -149,4 +149,13 @@ class HexagonalRulesTest {
 
         assertFalse(message.contains("SanctionedPolicy"), message);
     }
+
+    @Test
+    @DisplayName("R15 rejects an application class naming another context's query")
+    void applicationAsksThroughPortsRejectsAForeignQuery() {
+        String message = violation(HexagonalRules.APPLICATION_ASKS_THROUGH_PORTS,
+                fixtures("com.clinic.c46.alpha", "com.clinic.c46.beta"));
+
+        assertTrue(message.contains("AsksBeta"), message);
+    }
 }

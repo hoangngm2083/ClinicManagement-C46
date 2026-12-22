@@ -1,5 +1,6 @@
 package com.clinic.c46.booking.catalog.infrastructure.adapter.persistence.jpa.projector;
 
+import com.clinic.c46.organization.contract.event.DepartmentDeletedEvent;
 import org.axonframework.config.ProcessingGroup;
 import com.clinic.c46.organization.contract.event.DepartmentCreatedEvent;
 import com.clinic.c46.organization.contract.event.DepartmentUpdatedEvent;
@@ -40,5 +41,11 @@ public class DepartmentRepProjection {
                         .name(ev.name())
                         .build());
         departmentRepo.save(dep);
+    }
+
+    @EventHandler
+    @Transactional
+    public void on(DepartmentDeletedEvent ev) {
+        departmentRepo.deleteById(ev.departmentId());
     }
 }

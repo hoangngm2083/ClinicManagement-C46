@@ -6,8 +6,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.clinic.c46.booking.contract.dto.PatientDto;
-import com.clinic.c46.booking.contract.query.FindPatientByIdQuery;
-import com.clinic.c46.booking.contract.query.GetPatientByIdQuery;
+import com.clinic.c46.booking.patient.domain.query.FindPatientByIdQuery;
+import com.clinic.c46.booking.patient.domain.query.GetPatientByIdQuery;
 import com.clinic.c46.booking.patient.application.port.out.PatientViewRepository;
 import com.clinic.c46.booking.patient.application.service.PatientReadServiceImpl;
 import com.clinic.c46.booking.patient.infrastructure.adapter.persistence.jpa.projection.PatientView;

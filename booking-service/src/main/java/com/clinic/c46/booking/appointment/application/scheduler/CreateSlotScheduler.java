@@ -1,8 +1,8 @@
 package com.clinic.c46.booking.appointment.application.scheduler;
 
-import com.clinic.c46.booking.appointment.application.port.out.MedicalPackageRepViewRepository;
+import com.clinic.c46.booking.catalog.application.dto.PackageSummary;
+import com.clinic.c46.booking.catalog.application.port.in.PackageLookup;
 import com.clinic.c46.booking.appointment.application.port.out.SlotViewRepository;
-import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.MedicalPackageRepView;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,7 +26,7 @@ import java.util.List;
 public class CreateSlotScheduler {
 
     private final SlotViewRepository slotViewRepository;
-    private final MedicalPackageRepViewRepository medicalPackageViewRepository;
+    private final PackageLookup packageLookup;
     private final SlotCreator slotCreator;
 
     @Value("${slot.creation.weeks-ahead:4}")
@@ -69,7 +69,7 @@ public class CreateSlotScheduler {
      * @return number of slots created
      */
     public int createSlotsForDate(LocalDate date) {
-        List<MedicalPackageRepView> medicalPackages = medicalPackageViewRepository.findAll();
+        List<PackageSummary> medicalPackages = packageLookup.findAll();
 
         if (medicalPackages.isEmpty()) {
             log.warn("No medical packages found. Skipping slot creation for date: {}", date);
@@ -78,24 +78,24 @@ public class CreateSlotScheduler {
 
         int slotsCreated = 0;
 
-        for (MedicalPackageRepView medicalPackage : medicalPackages) {
+        for (PackageSummary medicalPackage : medicalPackages) {
             for (int shift = 0; shift <= 1; shift++) {
                 if (slotViewRepository.existsByDateAndShiftAndMedicalPackageId(
-                        date, shift, medicalPackage.getMedicalPackageId())) {
+                        date, shift, medicalPackage.id())) {
                     log.debug("Slot already exists for date: {}, shift: {}, package: {}. Skipping.",
-                            date, shift, medicalPackage.getMedicalPackageName());
+                            date, shift, medicalPackage.name());
                     continue;
                 }
 
                 try {
                     // Separate bean -> goes through the AOP proxy -> @Retryable actually runs.
-                    slotCreator.createSlot(date, shift, medicalPackage.getMedicalPackageId());
+                    slotCreator.createSlot(date, shift, medicalPackage.id());
                     slotsCreated++;
                     log.debug("Created slot for date: {}, shift: {}, package: {}",
-                            date, shift, medicalPackage.getMedicalPackageName());
+                            date, shift, medicalPackage.name());
                 } catch (Exception e) {
                     log.error("Failed to create slot for date: {}, shift: {}, package: {}",
-                            date, shift, medicalPackage.getMedicalPackageName(), e);
+                            date, shift, medicalPackage.name(), e);
                 }
             }
         }

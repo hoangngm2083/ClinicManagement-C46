@@ -160,6 +160,8 @@ public class ClinicWorkFlowProcessingSaga {
                 .medicalFormId(this.medicalFormId)
                 .invoiceId(event.invoiceId())
                 .snapshotPrice(snapshotPrice)
+                .patientId(this.patientId)
+                .packageIds(event.packageIds())
                 .build());
         log.info("[ClinicWorkFlowProcessingSaga] Published MedicalFormBillingRequestedEvent for medicalFormId: {}",
                 this.medicalFormId);
