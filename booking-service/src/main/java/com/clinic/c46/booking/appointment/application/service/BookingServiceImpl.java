@@ -8,7 +8,7 @@ import com.clinic.c46.booking.appointment.domain.command.LockSlotCommand;
 import com.clinic.c46.booking.appointment.domain.command.UpdateAppointmentStateCommand;
 import com.clinic.c46.booking.appointment.domain.query.ExistsBySlotIdQuery;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
-import com.clinic.c46.booking.patient.domain.query.ExistsPatientByIdQuery;
+import com.clinic.c46.booking.patient.application.port.in.PatientReadService;
 import lombok.RequiredArgsConstructor;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.axonframework.messaging.responsetypes.ResponseTypes;
@@ -26,6 +26,7 @@ public class BookingServiceImpl implements BookingService {
 
     private final QueryGateway queryGateway;
     private final AppointmentViewRepository appointmentViewRepository;
+    private final PatientReadService patientReadService;
 
 
     @Override
@@ -37,8 +38,7 @@ public class BookingServiceImpl implements BookingService {
     public CompletableFuture<String> createAppointment(String patientId, String slotId) {
         String appointmentId = UUID.randomUUID().toString();
 
-        CompletableFuture<Void> patientCheck = queryGateway.query(new ExistsPatientByIdQuery(patientId),
-                        ResponseTypes.instanceOf(Boolean.class))
+        CompletableFuture<Void> patientCheck = CompletableFuture.completedFuture(patientReadService.exists(patientId))
                 .thenAccept((isExists) -> {
                     if (isExists.equals(Boolean.FALSE)) {
                         throw new ResourceNotFoundException("Bệnh nhân");

@@ -4,8 +4,8 @@ import com.clinic.c46.clinical.examination.application.port.in.ExaminationServic
 import com.clinic.c46.clinical.examination.domain.command.AddResultCommand;
 import com.clinic.c46.clinical.examination.application.port.in.ExamDetailsLookup;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
-import com.clinic.c46.clinical.examination.application.port.out.MedicalServiceCatalog;
-import com.clinic.c46.clinical.application.port.out.StaffDirectory;
+import com.clinic.c46.clinical.workflow.application.port.in.ServiceCatalogLookup;
+import com.clinic.c46.clinical.examination.application.port.out.StaffDirectory;
 import com.clinic.c46.clinical.examination.application.service.examination.dto.ExamResultDto;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,7 +21,7 @@ public class ExaminationServiceImpl implements ExaminationService {
 
     private final CommandGateway commandGateway;
     private final StaffDirectory staffDirectory;
-    private final MedicalServiceCatalog medicalServiceCatalog;
+    private final ServiceCatalogLookup serviceCatalog;
     private final ExamDetailsLookup examDetailsLookup;
 
     @Override
@@ -34,7 +34,7 @@ public class ExaminationServiceImpl implements ExaminationService {
             throw new ResourceNotFoundException("Hồ sơ khám");
         }
 
-        // The two cross-context checks do leave the process, so they run side by side.
+        // The staff check leaves the process; the service one is answered by the workflow area.
         CompletableFuture<Void> staffValidation = validateStaffExists(staffId);
         CompletableFuture<Void> serviceValidation = validateServiceExists(examResultDto.serviceId());
 
@@ -56,7 +56,7 @@ public class ExaminationServiceImpl implements ExaminationService {
     }
 
     private CompletableFuture<Void> validateServiceExists(String serviceId) {
-        return medicalServiceCatalog.exists(serviceId).thenAccept(exists -> {
+        return CompletableFuture.completedFuture(serviceCatalog.exists(serviceId)).thenAccept(exists -> {
             if (Boolean.FALSE.equals(exists)) {
                 log.warn("[ExaminationService] Service not found: {}", serviceId);
                 throw new ResourceNotFoundException("Dịch vụ không tồn tại");

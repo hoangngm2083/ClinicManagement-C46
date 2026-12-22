@@ -2,10 +2,10 @@ package com.clinic.c46.clinical.workflow.application.service.queue;
 
 import com.clinic.c46.clinical.workflow.application.port.in.QueueService;
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
-import com.clinic.c46.clinical.application.port.out.StaffDirectory;
+import com.clinic.c46.clinical.workflow.application.port.out.StaffDirectory;
 import com.clinic.c46.clinical.workflow.application.dto.QueueItemDto;
 import com.clinic.c46.clinical.workflow.application.dto.QueueItemResponse;
-import com.clinic.c46.clinical.workflow.application.query.*;
+import com.clinic.c46.clinical.workflow.domain.query.*;
 import com.clinic.c46.clinical.workflow.application.port.out.WebSocketNotifier;
 import com.clinic.c46.clinical.workflow.domain.command.ApproveAdditionalServicesCommand;
 import com.clinic.c46.clinical.workflow.domain.command.TakeNextItemCommand;

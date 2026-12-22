@@ -2,8 +2,8 @@ package com.clinic.c46.clinical.workflow.infrastructure.adapter.axon.query;
 
 import com.clinic.c46.clinical.workflow.application.dto.PackageRepDto;
 import com.clinic.c46.clinical.workflow.application.port.out.PackageRepViewRepository;
-import com.clinic.c46.clinical.workflow.application.query.ExistsAllPackageByIdsQuery;
-import com.clinic.c46.clinical.workflow.application.query.GetAllPackageByIdsQuery;
+import com.clinic.c46.clinical.workflow.domain.query.ExistsAllPackageByIdsQuery;
+import com.clinic.c46.clinical.workflow.domain.query.GetAllPackageByIdsQuery;
 import com.clinic.c46.clinical.workflow.application.service.PackageViewReader;
 import lombok.RequiredArgsConstructor;
 import org.axonframework.queryhandling.QueryHandler;

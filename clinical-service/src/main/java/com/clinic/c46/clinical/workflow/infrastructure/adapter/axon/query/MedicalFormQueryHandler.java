@@ -4,7 +4,7 @@ import com.clinic.c46.clinical.contract.dto.MedicalFormDto;
 import com.clinic.c46.platform.starter.helper.SpecificationBuilder;
 import com.clinic.c46.clinical.contract.query.GetAllMedicalFormsQuery;
 import com.clinic.c46.clinical.contract.query.GetMedicalFormByIdQuery;
-import com.clinic.c46.clinical.workflow.application.query.GetMedicalFormDetailsByIdQuery;
+import com.clinic.c46.clinical.workflow.domain.query.GetMedicalFormDetailsByIdQuery;
 import com.clinic.c46.clinical.workflow.application.service.MedicalFormMapper;
 import com.clinic.c46.clinical.workflow.infrastructure.adapter.persistence.jpa.projection.MedicalFormView;
 import com.clinic.c46.clinical.workflow.application.port.out.MedicalFormViewRepository;

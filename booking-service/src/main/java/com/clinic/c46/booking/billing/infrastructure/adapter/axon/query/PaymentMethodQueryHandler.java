@@ -1,7 +1,7 @@
 package com.clinic.c46.booking.billing.infrastructure.adapter.axon.query;
 
 import com.clinic.c46.booking.billing.application.dto.PaymentMethodDto;
-import com.clinic.c46.booking.billing.application.query.GetAllPaymentMethodsQuery;
+import com.clinic.c46.booking.billing.domain.query.GetAllPaymentMethodsQuery;
 import com.clinic.c46.booking.billing.domain.aggregate.PaymentMethod;
 import org.axonframework.queryhandling.QueryHandler;
 import org.springframework.stereotype.Component;

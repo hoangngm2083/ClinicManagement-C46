@@ -8,7 +8,7 @@ import com.clinic.c46.clinical.contract.query.GetQueueSizeQuery;
 import com.clinic.c46.clinical.workflow.application.dto.MedicalFormWithExamDetailsDto;
 import com.clinic.c46.clinical.workflow.application.dto.MedicalFormWithInvoiceDetailsDto;
 import com.clinic.c46.clinical.workflow.application.dto.QueueItemResponse;
-import com.clinic.c46.clinical.workflow.application.query.GetQueueItemResponseByIdQuery;
+import com.clinic.c46.clinical.workflow.domain.query.GetQueueItemResponseByIdQuery;
 import com.clinic.c46.clinical.workflow.application.port.out.WebSocketNotifier;
 import com.clinic.c46.clinical.workflow.domain.aggregate.QueueItemType;
 import com.clinic.c46.clinical.workflow.domain.command.CompleteQueueItemCommand;

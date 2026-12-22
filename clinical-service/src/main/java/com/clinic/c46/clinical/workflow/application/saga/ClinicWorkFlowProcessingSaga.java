@@ -11,7 +11,7 @@ import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
 import com.clinic.c46.clinical.workflow.application.port.out.AppointmentLookup;
 import com.clinic.c46.clinical.contract.query.GetQueueSizeQuery;
 import com.clinic.c46.clinical.workflow.application.dto.ServiceRepDto;
-import com.clinic.c46.clinical.workflow.application.query.GetAllServicesOfPackagesQuery;
+import com.clinic.c46.clinical.workflow.domain.query.GetAllServicesOfPackagesQuery;
 import com.clinic.c46.clinical.workflow.application.port.out.WebSocketNotifier;
 import com.clinic.c46.clinical.workflow.domain.aggregate.QueueItemAggregate;
 import com.clinic.c46.clinical.workflow.domain.aggregate.QueueItemType;

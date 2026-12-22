@@ -3,13 +3,11 @@ package com.clinic.c46.booking.appointment.infrastructure.adapter.rest.controlle
 import com.clinic.c46.booking.appointment.application.port.out.SlotViewRepository;
 import com.clinic.c46.booking.appointment.domain.command.CreateAppointmentCommand;
 import com.clinic.c46.booking.appointment.infrastructure.adapter.persistence.jpa.projection.SlotView;
-import com.clinic.c46.booking.contract.dto.PatientDto;
-import com.clinic.c46.booking.patient.domain.query.GetAllPatientsQuery;
+import com.clinic.c46.booking.patient.application.dto.PatientInfo;
+import com.clinic.c46.booking.patient.application.port.in.PatientReadService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.axonframework.commandhandling.gateway.CommandGateway;
-import org.axonframework.messaging.responsetypes.ResponseTypes;
-import org.axonframework.queryhandling.QueryGateway;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,7 +18,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 
 /**
  * Dev seeder. Off in production: creating appointments here now also drives booking's own projections and, at the
@@ -34,7 +31,7 @@ import java.util.concurrent.CompletableFuture;
 public class AppointmentMigrationController {
 
     private final CommandGateway commandGateway;
-    private final QueryGateway queryGateway;
+    private final PatientReadService patientReadService;
     private final SlotViewRepository slotViewRepository;
 
     @PostMapping("/seed")
@@ -42,13 +39,16 @@ public class AppointmentMigrationController {
         log.info("Starting appointment seeding process");
 
         try {
-            // Step 1: Get patient IDs from PatientService via Query Gateway
-            List<String> patientIds = getAllPatientsViaQuery();
-            log.info("Retrieved {} patients from PatientService", patientIds.size());
+            // Step 1: Get patient IDs
+            List<String> patientIds = patientReadService.findAllActive()
+                    .stream()
+                    .map(PatientInfo::patientId)
+                    .toList();
+            log.info("Retrieved {} patients", patientIds.size());
 
             if (patientIds.isEmpty()) {
                 return ResponseEntity.badRequest()
-                        .body(Map.of("status", "error", "message", "No patients found in PatientService"));
+                        .body(Map.of("status", "error", "message", "No patients found"));
             }
 
             // Step 2: Get all available slots
@@ -99,27 +99,5 @@ public class AppointmentMigrationController {
                     .body(Map.of("status", "error", "message", e.getMessage()));
         }
     }
-
-    /**
-     * Retrieve all patients from PatientService via QueryGateway
-     */
-    @SuppressWarnings("unchecked")
-    private List<String> getAllPatientsViaQuery() {
-
-
-        CompletableFuture<List<PatientDto>> result = queryGateway.query(GetAllPatientsQuery.builder()
-                .build(), ResponseTypes.multipleInstancesOf(PatientDto.class));
-
-        List<PatientDto> patients = result.join();
-        log.info("Successfully retrieved {} patients via QueryGateway", patients.size());
-
-
-        return patients.stream()
-                .map(PatientDto::patientId)
-                .toList();
-
-
-    }
-
 
 }

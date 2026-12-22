@@ -16,4 +16,7 @@ public interface PatientReadService {
     Optional<PatientInfo> findById(String patientId);
 
     List<PatientInfo> findAllActive();
+
+    /** A deleted patient still counts: its row stays for the records that name it. */
+    boolean exists(String patientId);
 }

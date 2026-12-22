@@ -2,7 +2,7 @@ package com.clinic.c46.booking.billing.application.service;
 
 import com.clinic.c46.booking.billing.application.dto.TransactionDto;
 import com.clinic.c46.booking.billing.application.port.out.TransactionRepository;
-import com.clinic.c46.booking.billing.application.query.GetAllTransactionsQuery;
+import com.clinic.c46.booking.billing.domain.query.GetAllTransactionsQuery;
 import com.clinic.c46.booking.billing.infrastructure.adapter.persistence.jpa.projection.TransactionProjection;
 import com.clinic.c46.platform.starter.helper.SpecificationBuilder;
 import lombok.RequiredArgsConstructor;

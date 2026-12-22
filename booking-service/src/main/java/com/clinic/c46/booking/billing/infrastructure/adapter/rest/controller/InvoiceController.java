@@ -2,7 +2,7 @@ package com.clinic.c46.booking.billing.infrastructure.adapter.rest.controller;
 
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
 import com.clinic.c46.booking.billing.application.dto.InvoiceDto;
-import com.clinic.c46.booking.billing.application.query.GetInvoiceByIdQuery;
+import com.clinic.c46.booking.billing.domain.query.GetInvoiceByIdQuery;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.axonframework.messaging.responsetypes.ResponseTypes;

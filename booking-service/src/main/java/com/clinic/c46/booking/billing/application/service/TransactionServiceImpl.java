@@ -6,8 +6,8 @@ import com.clinic.c46.booking.billing.application.port.out.PaymentGatewayFactory
 import com.clinic.c46.platform.starter.exception.ResourceNotFoundException;
 import com.clinic.c46.booking.billing.application.port.out.StaffDirectory;
 import com.clinic.c46.booking.billing.application.dto.*;
-import com.clinic.c46.booking.billing.application.query.GetInvoiceByIdQuery;
-import com.clinic.c46.booking.billing.application.query.GetTransactionByIdQuery;
+import com.clinic.c46.booking.billing.domain.query.GetInvoiceByIdQuery;
+import com.clinic.c46.booking.billing.domain.query.GetTransactionByIdQuery;
 import com.clinic.c46.booking.billing.domain.aggregate.InvoiceStatus;
 import com.clinic.c46.booking.billing.domain.aggregate.PaymentMethod;
 import com.clinic.c46.booking.billing.domain.aggregate.TransactionStatus;

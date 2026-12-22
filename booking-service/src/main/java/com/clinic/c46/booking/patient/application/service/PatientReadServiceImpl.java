@@ -26,6 +26,11 @@ public class PatientReadServiceImpl implements PatientReadService {
     }
 
     @Override
+    public boolean exists(String patientId) {
+        return repository.existsById(patientId);
+    }
+
+    @Override
     public List<PatientInfo> findAllActive() {
         return repository.findAll(specificationBuilder.<PatientView>notDeleted())
                 .stream()

@@ -2,10 +2,10 @@ package com.clinic.c46.booking.billing.infrastructure.adapter.axon.query;
 
 import com.clinic.c46.booking.billing.application.dto.TransactionDto;
 import com.clinic.c46.booking.billing.application.dto.TransactionStatusDto;
-import com.clinic.c46.booking.billing.application.query.ExistsTransactionOfInvoiceQuery;
-import com.clinic.c46.booking.billing.application.query.GetAllTransactionsQuery;
-import com.clinic.c46.booking.billing.application.query.GetTransactionByIdQuery;
-import com.clinic.c46.booking.billing.application.query.GetTransactionStatusQuery;
+import com.clinic.c46.booking.billing.domain.query.ExistsTransactionOfInvoiceQuery;
+import com.clinic.c46.booking.billing.domain.query.GetAllTransactionsQuery;
+import com.clinic.c46.booking.billing.domain.query.GetTransactionByIdQuery;
+import com.clinic.c46.booking.billing.domain.query.GetTransactionStatusQuery;
 import com.clinic.c46.booking.billing.application.service.TransactionMapper;
 import com.clinic.c46.booking.billing.application.service.TransactionViewReader;
 import com.clinic.c46.booking.billing.application.port.out.TransactionRepository;

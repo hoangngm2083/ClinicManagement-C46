@@ -5,19 +5,18 @@ import com.clinic.c46.clinical.contract.dto.MedicalResultDto;
 import com.clinic.c46.clinical.examination.domain.valueObject.ResultStatus;
 import com.clinic.c46.clinical.examination.infrastructure.adapter.persistence.jpa.projection.ExamView;
 import com.clinic.c46.clinical.examination.infrastructure.adapter.persistence.jpa.projection.ResultView;
-import com.clinic.c46.clinical.workflow.infrastructure.adapter.persistence.jpa.projection.ServiceRepView;
-import com.clinic.c46.clinical.workflow.application.port.out.ServiceRepViewRepository;
+import com.clinic.c46.clinical.workflow.application.dto.ServiceForm;
+import com.clinic.c46.clinical.workflow.application.port.in.ServiceCatalogLookup;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
 public class ExamMapper {
-    private final ServiceRepViewRepository serviceRepViewRepository;
+    private final ServiceCatalogLookup serviceCatalog;
 
     public ExamDetailsDto toExamDetailsDto(ExamView examView) {
         // Collect all service IDs from results
@@ -26,17 +25,12 @@ public class ExamMapper {
                 .distinct()
                 .toList();
         
-        // Fetch all service views in one query
-        Map<String, ServiceRepView> serviceRepViews = serviceRepViewRepository.findAllById(serviceIds)
-                .stream()
-                .collect(Collectors.toMap(
-                        ServiceRepView::getId,
-                        s -> s
-                ));
+        // Fetch all services in one query
+        Map<String, ServiceForm> services = serviceCatalog.findForms(serviceIds);
         
         List<MedicalResultDto> resultDtos = examView.getResults().stream()
                 .filter(r -> !r.getStatus().equals(ResultStatus.REMOVED))
-                .map(r -> toMedicalResultViewDto(r, serviceRepViews.get(r.getServiceId())))
+                .map(r -> toMedicalResultViewDto(r, services.get(r.getServiceId())))
                 .toList();
 
         return ExamDetailsDto.builder()
@@ -49,16 +43,16 @@ public class ExamMapper {
                 .build();
     }
 
-    private MedicalResultDto toMedicalResultViewDto(ResultView resultView, ServiceRepView serviceRepView) {
+    private MedicalResultDto toMedicalResultViewDto(ResultView resultView, ServiceForm service) {
         return MedicalResultDto.builder()
                 .doctorId(resultView.getDoctorId())
                 .serviceId(resultView.getServiceId())
-                .serviceName(serviceRepView != null ? serviceRepView.getName() : null)
+                .serviceName(service != null ? service.name() : null)
                 .data(resultView.getData())
                 .pdfUrl(resultView.getPdfUrl())
                 .status(resultView.getStatus().name())
                 .doctorName(resultView.getDoctorName())
-                .serviceFormTemplate(serviceRepView != null ? serviceRepView.getFormTemplate() : null)
+                .serviceFormTemplate(service != null ? service.formTemplate() : null)
                 .build();
     }
 }

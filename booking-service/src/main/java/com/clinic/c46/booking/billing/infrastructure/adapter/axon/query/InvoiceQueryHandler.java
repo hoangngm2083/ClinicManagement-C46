@@ -1,7 +1,7 @@
 package com.clinic.c46.booking.billing.infrastructure.adapter.axon.query;
 
 import com.clinic.c46.booking.billing.application.dto.InvoiceDto;
-import com.clinic.c46.booking.billing.application.query.GetInvoiceByIdQuery;
+import com.clinic.c46.booking.billing.domain.query.GetInvoiceByIdQuery;
 import com.clinic.c46.booking.billing.application.service.InvoiceMapper;
 import com.clinic.c46.booking.billing.application.port.out.InvoiceRepository;
 import lombok.RequiredArgsConstructor;

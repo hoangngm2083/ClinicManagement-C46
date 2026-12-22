@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import com.clinic.c46.booking.appointment.application.port.out.AppointmentViewRepository;
 import com.clinic.c46.booking.appointment.domain.command.DeleteAppointmentCommand;
+import com.clinic.c46.booking.patient.application.port.in.PatientReadService;
 import org.axonframework.commandhandling.gateway.CommandGateway;
 import org.axonframework.queryhandling.QueryGateway;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,7 +24,8 @@ class BookingServiceImplDeleteTest {
     void setUp() {
         commandGateway = mock(CommandGateway.class);
         appointments = mock(AppointmentViewRepository.class);
-        service = new BookingServiceImpl(commandGateway, mock(QueryGateway.class), appointments);
+        service = new BookingServiceImpl(commandGateway, mock(QueryGateway.class), appointments,
+                mock(PatientReadService.class));
     }
 
     @Test

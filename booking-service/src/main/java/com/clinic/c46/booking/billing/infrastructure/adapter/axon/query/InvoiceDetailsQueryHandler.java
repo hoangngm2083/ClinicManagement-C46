@@ -2,16 +2,14 @@ package com.clinic.c46.booking.billing.infrastructure.adapter.axon.query;
 
 import com.clinic.c46.booking.contract.dto.InvoiceDetailsDto;
 import com.clinic.c46.booking.contract.dto.MedicalPackageRepDto;
-import com.clinic.c46.booking.contract.dto.PatientDto;
 import com.clinic.c46.booking.contract.query.GetInvoiceDetailsByIdQuery;
-import com.clinic.c46.booking.patient.domain.query.GetPatientByIdQuery;
+import com.clinic.c46.booking.patient.application.dto.PatientInfo;
+import com.clinic.c46.booking.patient.application.port.in.PatientReadService;
 import com.clinic.c46.booking.billing.infrastructure.adapter.persistence.jpa.projection.InvoiceProjection;
 import com.clinic.c46.booking.billing.infrastructure.adapter.persistence.jpa.projection.MedicalPackageRep;
 import com.clinic.c46.booking.billing.application.port.out.InvoiceRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.axonframework.messaging.responsetypes.ResponseTypes;
-import org.axonframework.queryhandling.QueryGateway;
 import org.axonframework.queryhandling.QueryHandler;
 import org.springframework.stereotype.Component;
 
@@ -26,7 +24,7 @@ import java.util.stream.Collectors;
 public class InvoiceDetailsQueryHandler {
 
         private final InvoiceRepository invoiceRepository;
-        private final QueryGateway queryGateway;
+        private final PatientReadService patientReadService;
 
         @QueryHandler
         public CompletableFuture<Optional<InvoiceDetailsDto>> handle(GetInvoiceDetailsByIdQuery query) {
@@ -46,55 +44,32 @@ public class InvoiceDetailsQueryHandler {
                                 "[InvoiceDetailsQueryHandler.handle] Invoice found: id={}, patientId={}, status={}, totalAmount={}",
                                 invoice.getId(), invoice.getPatientId(), invoice.getStatus(), invoice.getTotalAmount());
 
-                // Query patient details
-                GetPatientByIdQuery getPatientByIdQuery = GetPatientByIdQuery.builder()
+                PatientInfo patient = patientReadService.findById(invoice.getPatientId())
+                                .orElse(null);
+                if (patient == null) {
+                        log.warn("[InvoiceDetailsQueryHandler.handle] Patient not found: patientId={}, invoice={}",
+                                        invoice.getPatientId(), invoice.getId());
+                }
+
+                // Convert MedicalPackageRep to MedicalPackageRepDto
+                Set<MedicalPackageRepDto> medicalPackageDtos = invoice.getMedicalPackages().stream()
+                                .map(this::toMedicalPackageRepDto)
+                                .collect(Collectors.toSet());
+
+                InvoiceDetailsDto invoiceDetails = InvoiceDetailsDto.builder()
+                                .invoiceId(invoice.getId())
                                 .patientId(invoice.getPatientId())
+                                .patientName(patient != null ? patient.name() : null)
+                                .patientEmail(patient != null ? patient.email() : null)
+                                .patientPhone(patient != null ? patient.phone() : null)
+                                .medicalPackages(medicalPackageDtos)
+                                .totalAmount(invoice.getTotalAmount())
+                                .status(invoice.getStatus().toString())
                                 .build();
 
-                log.debug("[InvoiceDetailsQueryHandler.handle] Querying Patient: patientId={}", invoice.getPatientId());
-                CompletableFuture<PatientDto> patientFuture = queryGateway.query(getPatientByIdQuery,
-                                ResponseTypes.instanceOf(PatientDto.class))
-                                .handle((patientDto, throwable) -> {
-                                        if (throwable != null) {
-                                                log.warn(
-                                                                "[InvoiceDetailsQueryHandler.handle] FAILED to retrieve Patient data for patientId={}, invoice={}: {}",
-                                                                invoice.getPatientId(), invoice.getId(),
-                                                                throwable.getMessage(), throwable);
-                                                return null;
-                                        }
-                                        if (patientDto == null) {
-                                                log.warn(
-                                                                "[InvoiceDetailsQueryHandler.handle] Patient is NULL from query gateway for patientId={}, invoice={}",
-                                                                invoice.getPatientId(), invoice.getId());
-                                                return null;
-                                        }
-                                        log.info(
-                                                        "[InvoiceDetailsQueryHandler.handle] Patient retrieved successfully: patientId={}, name={}",
-                                                        patientDto.patientId(), patientDto.name());
-                                        return patientDto;
-                                });
-
-                return patientFuture.thenApply(patientDto -> {
-                        // Convert MedicalPackageRep to MedicalPackageRepDto
-                        Set<MedicalPackageRepDto> medicalPackageDtos = invoice.getMedicalPackages().stream()
-                                        .map(this::toMedicalPackageRepDto)
-                                        .collect(Collectors.toSet());
-
-                        InvoiceDetailsDto invoiceDetails = InvoiceDetailsDto.builder()
-                                        .invoiceId(invoice.getId())
-                                        .patientId(invoice.getPatientId())
-                                        .patientName(patientDto != null ? patientDto.name() : null)
-                                        .patientEmail(patientDto != null ? patientDto.email() : null)
-                                        .patientPhone(patientDto != null ? patientDto.phone() : null)
-                                        .medicalPackages(medicalPackageDtos)
-                                        .totalAmount(invoice.getTotalAmount())
-                                        .status(invoice.getStatus().toString())
-                                        .build();
-
-                        log.info("[InvoiceDetailsQueryHandler.handle] SUCCESS: Returning invoice details for invoiceId={}",
-                                        query.invoiceId());
-                        return Optional.of(invoiceDetails);
-                });
+                log.info("[InvoiceDetailsQueryHandler.handle] SUCCESS: Returning invoice details for invoiceId={}",
+                                query.invoiceId());
+                return CompletableFuture.completedFuture(Optional.of(invoiceDetails));
         }
 
         private MedicalPackageRepDto toMedicalPackageRepDto(MedicalPackageRep rep) {
